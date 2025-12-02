@@ -259,11 +259,7 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <p className="text-sm text-slate-400 mb-4">
-                  One account gives you access to the Reddit post & comment
-                  ordering panel at{" "}
-                  <span className="font-mono text-slate-200">/dashboard</span>.
-                </p>
+               
 
                 {error && (
                   <div className="mb-3 px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/60 text-sm text-rose-100">
