@@ -317,7 +317,7 @@ if (baseLink) {
 } else {
   alert("Payment created, but no gateway link configured.");
 }
-
+      }
     } catch (err) {
       console.error(err);
       alert("Error creating payment request.");
@@ -840,5 +840,4 @@ if (baseLink) {
     </div>
   );
 }
-
 
