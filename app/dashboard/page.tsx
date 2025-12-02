@@ -615,9 +615,8 @@ export default function DashboardPage() {
               <div className="space-y-4 text-sm">
                 <h3 className="text-lg font-semibold">Add Funds</h3>
                 <p className="text-slate-400">
-                  Use Heleket, MaxelPay, Cryptomus or send crypto manually.
-                  Manual payments are approved from admin after network
-                  confirmation.
+                  Use Heleket, MaxelPay, Cryptomus or send crypto directly.
+                  
                 </p>
 
                 <form onSubmit={handleAddFunds} className="space-y-4">
@@ -729,7 +728,7 @@ export default function DashboardPage() {
                     {fundLoading
                       ? "Processing..."
                       : fundMethod === "manual"
-                      ? "Create manual payment"
+                      ? "I SENT PAYMENT ALREADY"
                       : "Add Funds"}
                   </button>
                 </form>
@@ -832,3 +831,4 @@ export default function DashboardPage() {
     </div>
   );
 }
+
