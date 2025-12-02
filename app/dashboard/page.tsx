@@ -21,22 +21,22 @@ import {
 const POST_PRICE = 10; // $10 per post
 const COMMENT_PRICE = 5; // $5 per comment
 
-// 🔗 Payment links for automatic gateways (replace with real URLs)
+// Auto gateways – replace with your real links
 const PAYMENT_LINKS: Record<
-  "cryptomus" | "binancepay" | "moonpay",
+  "heleket" | "maxelpay" | "cryptomus",
   string
 > = {
-  cryptomus: "https://your-cryptomus-link.com/pay",
-  binancepay: "https://your-binancepay-link.com/pay",
-  moonpay: "https://your-moonpay-link.com/pay",
+  heleket: "https://your-heleket-checkout-link-here",
+  maxelpay: "https://your-maxelpay-checkout-link-here",
+  cryptomus: "https://your-cryptomus-checkout-link-here",
 };
 
-// 💳 Manual crypto addresses (REPLACE with your real ones)
+// Manual crypto addresses – replace with your real wallets
 type ManualNetwork = "BEP20" | "TRC20" | "ERC20" | "SOL";
 
 const MANUAL_ADDRESSES: Record<ManualNetwork, string> = {
   BEP20: "0xYOUR_BEP20_ADDRESS_HERE",
-  TRC20: "TCYOUR_TRC20_ADDRESS_HERE",
+  TRC20: "TXYOUR_TRC20_ADDRESS_HERE",
   ERC20: "0xYOUR_ERC20_ADDRESS_HERE",
   SOL: "YOUR_SOL_ADDRESS_HERE",
 };
@@ -63,7 +63,7 @@ export default function DashboardPage() {
       setUser(firebaseUser);
       setAuthLoading(false);
 
-      // Ensure wallet exists
+      // ensure wallet doc exists
       const ref = doc(db, "users", firebaseUser.uid);
       const snap = await getDoc(ref);
       if (!snap.exists()) {
@@ -79,7 +79,7 @@ export default function DashboardPage() {
   }, [router]);
 
   // ───────────────────────────────────────────────
-  // DASHBOARD STATE
+  // STATE
   // ───────────────────────────────────────────────
 
   const [activeTab, setActiveTab] = useState<"order" | "wallet" | "orders">(
@@ -90,7 +90,7 @@ export default function DashboardPage() {
   const [orders, setOrders] = useState<DocumentData[]>([]);
   const [payments, setPayments] = useState<DocumentData[]>([]);
 
-  // Order form data
+  // order form
   const [serviceType, setServiceType] = useState<"post" | "comment">("post");
   const [postSubreddit, setPostSubreddit] = useState("");
   const [postTitle, setPostTitle] = useState("");
@@ -101,19 +101,20 @@ export default function DashboardPage() {
   const [commentText, setCommentText] = useState("");
 
   const [loadingOrder, setLoadingOrder] = useState(false);
-  const [successMsg, setSuccessMsg] = useState("");
+  const [orderSuccessMsg, setOrderSuccessMsg] = useState("");
 
-  // Add funds
+  // add funds form
   const [fundAmount, setFundAmount] = useState(30);
   const [fundMethod, setFundMethod] = useState<
-    "cryptomus" | "binancepay" | "moonpay" | "manual"
-  >("cryptomus");
+    "heleket" | "maxelpay" | "cryptomus" | "manual"
+  >("heleket");
   const [manualNetwork, setManualNetwork] =
     useState<ManualNetwork>("BEP20");
   const [fundLoading, setFundLoading] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState("");
 
   // ───────────────────────────────────────────────
-  // FIRESTORE SUBSCRIPTIONS
+  // LIVE FIRESTORE SUBSCRIPTIONS
   // ───────────────────────────────────────────────
 
   useEffect(() => {
@@ -129,7 +130,6 @@ export default function DashboardPage() {
       collection(db, "orders"),
       where("userId", "==", user.uid)
     );
-
     const unsubOrders = onSnapshot(qOrders, (snap) => {
       const arr: any[] = [];
       snap.forEach((d) => arr.push({ id: d.id, ...d.data() }));
@@ -145,7 +145,6 @@ export default function DashboardPage() {
       collection(db, "payments"),
       where("userId", "==", user.uid)
     );
-
     const unsubPay = onSnapshot(qPay, (snap) => {
       const arr: any[] = [];
       snap.forEach((d) => arr.push({ id: d.id, ...d.data() }));
@@ -165,7 +164,7 @@ export default function DashboardPage() {
   }, [user]);
 
   // ───────────────────────────────────────────────
-  // ORDER CALCULATIONS
+  // ORDER COST CALC
   // ───────────────────────────────────────────────
 
   const getCommentQty = () => {
@@ -188,7 +187,7 @@ export default function DashboardPage() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSuccessMsg("");
+    setOrderSuccessMsg("");
 
     if (!user) return;
 
@@ -253,7 +252,7 @@ export default function DashboardPage() {
       setCommentPostLink("");
       setCommentText("");
 
-      setSuccessMsg("Order placed successfully.");
+      setOrderSuccessMsg("Order placed successfully.");
       setActiveTab("orders");
     } catch (err: any) {
       console.error(err);
@@ -274,13 +273,13 @@ export default function DashboardPage() {
       alert("Enter a valid amount.");
       return;
     }
-
     if (fundMethod === "manual" && !manualNetwork) {
-      alert("Select a network for manual payment.");
+      alert("Select a network.");
       return;
     }
 
     setFundLoading(true);
+    setPaymentMessage("");
 
     try {
       const paymentRef = await addDoc(collection(db, "payments"), {
@@ -294,23 +293,20 @@ export default function DashboardPage() {
       });
 
       if (fundMethod === "manual") {
-        // Manual payment: show instruction, no redirect
         const addr = MANUAL_ADDRESSES[manualNetwork];
-        alert(
-          `Manual payment created.\n\nSend $${fundAmount} in crypto on ${manualNetwork} to:\n\n${addr}\n\nAfter network confirmation, we will manually approve this payment from the admin panel and your ReKarm wallet will be credited.`
+        setPaymentMessage(
+          `Thank your payment. After network confirmation we will approve it from admin and your ReKarm wallet will update.`
         );
       } else {
-        // Automatic gateways: open payment link
         const baseLink = PAYMENT_LINKS[fundMethod];
         if (baseLink) {
           const payUrl = `${baseLink}?amount=${encodeURIComponent(
             fundAmount
           )}&payment_id=${encodeURIComponent(paymentRef.id)}`;
+          setPaymentMessage("Redirecting you to secure checkout…");
           window.open(payUrl, "_blank");
         } else {
-          alert(
-            "Payment created. Contact support to complete the payment."
-          );
+          alert("Payment created, but no gateway link configured.");
         }
       }
     } catch (err) {
@@ -423,13 +419,12 @@ export default function DashboardPage() {
             {/* ORDER TAB */}
             {activeTab === "order" && (
               <div className="space-y-5 text-sm">
-                {successMsg && (
+                {orderSuccessMsg && (
                   <div className="px-4 py-3 rounded-lg bg-emerald-600/15 border border-emerald-600 text-emerald-200">
-                    {successMsg}
+                    {orderSuccessMsg}
                   </div>
                 )}
 
-                {/* SERVICE TYPE SWITCH */}
                 <div className="flex justify-between items-center">
                   <div>
                     <h3 className="text-lg font-semibold mb-1">
@@ -464,7 +459,6 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* ORDER FORM */}
                 <form onSubmit={handlePlaceOrder} className="space-y-4">
                   {serviceType === "post" && (
                     <>
@@ -544,7 +538,6 @@ export default function DashboardPage() {
                     </>
                   )}
 
-                  {/* COST + POLICY BOX */}
                   <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
                     <div className="flex justify-between items-center">
                       <div className="text-sm">
@@ -622,8 +615,9 @@ export default function DashboardPage() {
               <div className="space-y-4 text-sm">
                 <h3 className="text-lg font-semibold">Add Funds</h3>
                 <p className="text-slate-400">
-                  Use an automatic gateway or send crypto manually. Manual
-                  payments are approved from admin after network confirmation.
+                  Use Heleket, MaxelPay, Cryptomus or send crypto manually.
+                  Manual payments are approved from admin after network
+                  confirmation.
                 </p>
 
                 <form onSubmit={handleAddFunds} className="space-y-4">
@@ -648,16 +642,15 @@ export default function DashboardPage() {
                         setFundMethod(e.target.value as any)
                       }
                     >
+                      <option value="heleket">Heleket (auto)</option>
+                      <option value="maxelpay">MaxelPay (auto)</option>
                       <option value="cryptomus">Cryptomus (auto)</option>
-                      <option value="binancepay">Binance Pay (auto)</option>
-                      <option value="moonpay">MoonPay (auto)</option>
                       <option value="manual">
-                        Manual crypto transfer (you send, we approve)
+                        Direct crypto transfer
                       </option>
                     </select>
                   </div>
 
-                  {/* Manual crypto section */}
                   {fundMethod === "manual" && (
                     <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
                       <div className="flex justify-between gap-3 items-center">
@@ -666,16 +659,17 @@ export default function DashboardPage() {
                             Manual crypto transfer
                           </div>
                           <div className="text-[11px] text-slate-400 mt-1">
-                            Choose a network, send funds to the address
-                            shown, then we approve the payment from admin.
+                            Choose a network, send funds to the address shown,
+                            then we approve the payment from admin.
                           </div>
                         </div>
                         <select
                           className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs"
                           value={manualNetwork}
                           onChange={(e) =>
-                            setManualNetwork(e.target
-                              .value as ManualNetwork)
+                            setManualNetwork(
+                              e.target.value as ManualNetwork
+                            )
                           }
                         >
                           <option value="BEP20">BEP20</option>
@@ -718,6 +712,12 @@ export default function DashboardPage() {
                         Make sure you send the correct network and amount.
                         Wrong network = lost funds.
                       </div>
+                    </div>
+                  )}
+
+                  {paymentMessage && (
+                    <div className="w-full p-3 rounded-lg bg-emerald-700/15 border border-emerald-500 text-emerald-200 text-[13px]">
+                      {paymentMessage}
                     </div>
                   )}
 
