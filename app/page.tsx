@@ -336,11 +336,7 @@ export default function HomePage() {
                     </span>
                   </button>
 
-                  <p className="mt-3 text-[11px] text-slate-500">
-                    Email logins use standard Firebase security. Google login in{" "}
-                    <strong>Login</strong> mode only works if your ReKarm
-                    account already exists.
-                  </p>
+                  
                 </div>
               </div>
             </div>
