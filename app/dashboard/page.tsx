@@ -23,13 +23,15 @@ const COMMENT_PRICE = 5; // $5 per comment
 
 // Auto gateways – replace with your real links
 const PAYMENT_LINKS: Record<
-  "heleket" | "maxelpay" | "cryptomus",
+  "heleket" | "maxelpay" | "cryptomus" | "wise",
   string
 > = {
   heleket: "https://your-heleket-checkout-link-here",
   maxelpay: "https://your-maxelpay-checkout-link-here",
   cryptomus: "https://your-cryptomus-checkout-link-here",
+  wise: "https://wise.com/pay/me/humairaa38",
 };
+
 
 // Manual crypto addresses – replace with your real wallets
 type ManualNetwork = "BEP20" | "TRC20" | "ERC20" | "SOL";
@@ -106,8 +108,9 @@ export default function DashboardPage() {
   // add funds form
   const [fundAmount, setFundAmount] = useState(30);
   const [fundMethod, setFundMethod] = useState<
-    "heleket" | "maxelpay" | "cryptomus" | "manual"
-  >("heleket");
+  "heleket" | "maxelpay" | "cryptomus" | "wise" | "manual"
+>("heleket");
+
   const [manualNetwork, setManualNetwork] =
     useState<ManualNetwork>("BEP20");
   const [fundLoading, setFundLoading] = useState(false);
@@ -298,17 +301,23 @@ export default function DashboardPage() {
           `Thank your payment. After network confirmation we will approve it from admin and your ReKarm wallet will update.`
         );
       } else {
-        const baseLink = PAYMENT_LINKS[fundMethod];
-        if (baseLink) {
-          const payUrl = `${baseLink}?amount=${encodeURIComponent(
-            fundAmount
-          )}&payment_id=${encodeURIComponent(paymentRef.id)}`;
-          setPaymentMessage("Redirecting you to secure checkout…");
-          window.open(payUrl, "_blank");
-        } else {
-          alert("Payment created, but no gateway link configured.");
-        }
-      }
+       const baseLink = PAYMENT_LINKS[fundMethod];
+if (baseLink) {
+  let payUrl = baseLink;
+
+  // Wise uses a fixed pay link – no extra query params
+  if (fundMethod !== "wise") {
+    payUrl = `${baseLink}?amount=${encodeURIComponent(
+      fundAmount
+    )}&payment_id=${encodeURIComponent(paymentRef.id)}`;
+  }
+
+  setPaymentMessage("Redirecting you to secure checkout…");
+  window.open(payUrl, "_blank");
+} else {
+  alert("Payment created, but no gateway link configured.");
+}
+
     } catch (err) {
       console.error(err);
       alert("Error creating payment request.");
@@ -635,19 +644,19 @@ export default function DashboardPage() {
                       Payment Method
                     </label>
                     <select
-                      className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700"
-                      value={fundMethod}
-                      onChange={(e) =>
-                        setFundMethod(e.target.value as any)
-                      }
-                    >
-                      <option value="heleket">Heleket (auto)</option>
-                      <option value="maxelpay">MaxelPay (auto)</option>
-                      <option value="cryptomus">Cryptomus (auto)</option>
-                      <option value="manual">
-                        Direct crypto transfer
-                      </option>
-                    </select>
+  className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700"
+  value={fundMethod}
+  onChange={(e) => setFundMethod(e.target.value as any)}
+>
+  <option value="heleket">Heleket (auto)</option>
+  <option value="maxelpay">MaxelPay (auto)</option>
+  <option value="cryptomus">Cryptomus (auto)</option>
+  <option value="wise">Wise (manual card/bank via Wise)</option>
+  <option value="manual">
+    Manual crypto transfer (you send, we approve)
+  </option>
+</select>
+
                   </div>
 
                   {fundMethod === "manual" && (
@@ -831,4 +840,5 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 
