@@ -115,6 +115,8 @@ export default function DashboardPage() {
     useState<ManualNetwork>("BEP20");
   const [fundLoading, setFundLoading] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState("");
+  const [lastPaymentUrl, setLastPaymentUrl] = useState<string | null>(null);
+
 
   // ───────────────────────────────────────────────
   // LIVE FIRESTORE SUBSCRIPTIONS
@@ -312,11 +314,25 @@ if (baseLink) {
     )}&payment_id=${encodeURIComponent(paymentRef.id)}`;
   }
 
-  setPaymentMessage("Redirecting you to secure checkout…");
-  window.open(payUrl, "_blank");
+  setLastPaymentUrl(payUrl);
+  setPaymentMessage(
+    "Redirecting you to secure checkout… If it doesn’t open automatically, tap the button below."
+  );
+
+  // Try auto-redirect. Mobile often blocks window.open, so we use location.href there.
+  const isMobile = /Mobi|Android|iPhone|iPad/i.test(
+    navigator.userAgent || ""
+  );
+
+  if (isMobile) {
+    window.location.href = payUrl;
+  } else {
+    window.open(payUrl, "_blank");
+  }
 } else {
   alert("Payment created, but no gateway link configured.");
 }
+
       }
     } catch (err) {
       console.error(err);
@@ -728,6 +744,17 @@ if (baseLink) {
                       {paymentMessage}
                     </div>
                   )}
+                   {lastPaymentUrl && (
+  <div className="mt-2">
+    <a
+      href={lastPaymentUrl}
+      target="_blank"
+      className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-600"
+    >
+      Open payment page
+    </a>
+  </div>
+)}
 
                   <button
                     type="submit"
