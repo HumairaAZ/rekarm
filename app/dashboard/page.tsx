@@ -21,13 +21,24 @@ import {
 const POST_PRICE = 10; // $10 per post
 const COMMENT_PRICE = 5; // $5 per comment
 
+// 🔗 Payment links for automatic gateways (replace with real URLs)
 const PAYMENT_LINKS: Record<
   "cryptomus" | "binancepay" | "moonpay",
   string
 > = {
-  cryptomus: "https://rekarm.com",
-  binancepay: "https://s.binance.com/7OXl5F49",
-  moonpay: "https://your-moonpay-link-here",
+  cryptomus: "https://your-cryptomus-link.com/pay",
+  binancepay: "https://your-binancepay-link.com/pay",
+  moonpay: "https://your-moonpay-link.com/pay",
+};
+
+// 💳 Manual crypto addresses (REPLACE with your real ones)
+type ManualNetwork = "BEP20" | "TRC20" | "ERC20" | "SOL";
+
+const MANUAL_ADDRESSES: Record<ManualNetwork, string> = {
+  BEP20: "0xYOUR_BEP20_ADDRESS_HERE",
+  TRC20: "TCYOUR_TRC20_ADDRESS_HERE",
+  ERC20: "0xYOUR_ERC20_ADDRESS_HERE",
+  SOL: "YOUR_SOL_ADDRESS_HERE",
 };
 
 export default function DashboardPage() {
@@ -79,7 +90,7 @@ export default function DashboardPage() {
   const [orders, setOrders] = useState<DocumentData[]>([]);
   const [payments, setPayments] = useState<DocumentData[]>([]);
 
-  // FORM data
+  // Order form data
   const [serviceType, setServiceType] = useState<"post" | "comment">("post");
   const [postSubreddit, setPostSubreddit] = useState("");
   const [postTitle, setPostTitle] = useState("");
@@ -95,8 +106,10 @@ export default function DashboardPage() {
   // Add funds
   const [fundAmount, setFundAmount] = useState(30);
   const [fundMethod, setFundMethod] = useState<
-    "cryptomus" | "binancepay" | "moonpay"
+    "cryptomus" | "binancepay" | "moonpay" | "manual"
   >("cryptomus");
+  const [manualNetwork, setManualNetwork] =
+    useState<ManualNetwork>("BEP20");
   const [fundLoading, setFundLoading] = useState(false);
 
   // ───────────────────────────────────────────────
@@ -255,47 +268,58 @@ export default function DashboardPage() {
   // ───────────────────────────────────────────────
 
   const handleAddFunds = async (e: React.FormEvent) => {
-  e.preventDefault();
-  if (!user) return;
-  if (fundAmount <= 0) {
-    alert("Enter a valid amount.");
-    return;
-  }
-
-  setFundLoading(true);
-
-  try {
-    // create payment record in Firestore
-    const paymentRef = await addDoc(collection(db, "payments"), {
-      userId: user.uid,
-      email: user.email,
-      amount: fundAmount,
-      method: fundMethod,
-      status: "pending",
-      createdAt: serverTimestamp(),
-    });
-
-    // build / use payment link for chosen method
-    const baseLink = PAYMENT_LINKS[fundMethod];
-    if (baseLink) {
-      // OPTIONAL: attach amount & internal payment id as query params
-      const payUrl = `${baseLink}?amount=${encodeURIComponent(
-        fundAmount
-      )}&payment_id=${encodeURIComponent(paymentRef.id)}`;
-
-      // open in new tab
-      window.open(payUrl, "_blank");
-    } else {
-      alert("Payment created. Contact support to complete the payment.");
+    e.preventDefault();
+    if (!user) return;
+    if (fundAmount <= 0) {
+      alert("Enter a valid amount.");
+      return;
     }
-  } catch (err) {
-    console.error(err);
-    alert("Error creating payment request.");
-  }
 
-  setFundLoading(false);
-};
+    if (fundMethod === "manual" && !manualNetwork) {
+      alert("Select a network for manual payment.");
+      return;
+    }
 
+    setFundLoading(true);
+
+    try {
+      const paymentRef = await addDoc(collection(db, "payments"), {
+        userId: user.uid,
+        email: user.email,
+        amount: fundAmount,
+        method: fundMethod,
+        network: fundMethod === "manual" ? manualNetwork : null,
+        status: "pending",
+        createdAt: serverTimestamp(),
+      });
+
+      if (fundMethod === "manual") {
+        // Manual payment: show instruction, no redirect
+        const addr = MANUAL_ADDRESSES[manualNetwork];
+        alert(
+          `Manual payment created.\n\nSend $${fundAmount} in crypto on ${manualNetwork} to:\n\n${addr}\n\nAfter network confirmation, we will manually approve this payment from the admin panel and your ReKarm wallet will be credited.`
+        );
+      } else {
+        // Automatic gateways: open payment link
+        const baseLink = PAYMENT_LINKS[fundMethod];
+        if (baseLink) {
+          const payUrl = `${baseLink}?amount=${encodeURIComponent(
+            fundAmount
+          )}&payment_id=${encodeURIComponent(paymentRef.id)}`;
+          window.open(payUrl, "_blank");
+        } else {
+          alert(
+            "Payment created. Contact support to complete the payment."
+          );
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Error creating payment request.");
+    }
+
+    setFundLoading(false);
+  };
 
   // ───────────────────────────────────────────────
   // AUTH LOADING
@@ -311,7 +335,7 @@ export default function DashboardPage() {
   if (!user) return null;
 
   // ───────────────────────────────────────────────
-  // UI BELOW
+  // UI
   // ───────────────────────────────────────────────
 
   return (
@@ -367,8 +391,9 @@ export default function DashboardPage() {
               </div>
 
               <div className="text-[10px] text-orange-200 mt-2">
-                🔥 Only 7 posting slots left today  
-               
+                🔥 Only 4 posting slots left today
+                <br />
+                ⏳ Comment queue 60% full
               </div>
             </div>
           </div>
@@ -439,9 +464,8 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* FORM */}
+                {/* ORDER FORM */}
                 <form onSubmit={handlePlaceOrder} className="space-y-4">
-                  {/* POST FORM */}
                   {serviceType === "post" && (
                     <>
                       <div>
@@ -492,7 +516,6 @@ export default function DashboardPage() {
                     </>
                   )}
 
-                  {/* COMMENT FORM */}
                   {serviceType === "comment" && (
                     <>
                       <div>
@@ -521,7 +544,7 @@ export default function DashboardPage() {
                     </>
                   )}
 
-                  {/* COST + IMPORTANT POLICY BOX */}
+                  {/* COST + POLICY BOX */}
                   <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
                     <div className="flex justify-between items-center">
                       <div className="text-sm">
@@ -554,7 +577,7 @@ export default function DashboardPage() {
                       </button>
                     </div>
 
-                    {/* IMPORTANT REFUND POLICY – HIGHLY VISIBLE */}
+                    {/* IMPORTANT REFUND POLICY */}
                     <div className="mt-1 px-3 py-3 rounded-lg bg-rose-950 border border-rose-500/80 text-[11px] text-rose-100 font-medium space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="text-xs">⚠</span>
@@ -563,9 +586,10 @@ export default function DashboardPage() {
                         </span>
                       </div>
                       <p>
-                        We do <span className="font-bold underline">not</span>{" "}
-                        issue refunds if your post or comments are removed by
-                        Reddit moderators or filtered by the site.
+                        We do{" "}
+                        <span className="font-bold underline">not</span> issue
+                        refunds if your post or comments are removed by Reddit
+                        moderators or filtered by the site.
                       </p>
                       <p>
                         It is <span className="font-semibold">your job</span> to
@@ -573,6 +597,19 @@ export default function DashboardPage() {
                         what is not, whether links are allowed, how strict they
                         are about promotions, self-promo, products, services,
                         etc.
+                      </p>
+                      <p>
+                        Examples that may trigger removal or flags: comments
+                        with links, comments on very old posts, heavy
+                        promotions, spammy patterns, or anything that breaks
+                        that community’s rules.
+                      </p>
+                      <p className="font-semibold">
+                        By placing an order, you agree that{" "}
+                        <span className="underline">
+                          we don’t make refunds
+                        </span>{" "}
+                        for moderator removals or Reddit’s automated filters.
                       </p>
                     </div>
                   </div>
@@ -585,7 +622,8 @@ export default function DashboardPage() {
               <div className="space-y-4 text-sm">
                 <h3 className="text-lg font-semibold">Add Funds</h3>
                 <p className="text-slate-400">
-                  Payments appear automatically after Cryptomus verification.
+                  Use an automatic gateway or send crypto manually. Manual
+                  payments are approved from admin after network confirmation.
                 </p>
 
                 <form onSubmit={handleAddFunds} className="space-y-4">
@@ -606,20 +644,93 @@ export default function DashboardPage() {
                     <select
                       className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700"
                       value={fundMethod}
-                      onChange={(e) => setFundMethod(e.target.value as any)}
+                      onChange={(e) =>
+                        setFundMethod(e.target.value as any)
+                      }
                     >
-                      <option value="cryptomus">Cryptomus</option>
-                      <option value="binancepay">Binance Pay</option>
-                      <option value="moonpay">MoonPay</option>
+                      <option value="cryptomus">Cryptomus (auto)</option>
+                      <option value="binancepay">Binance Pay (auto)</option>
+                      <option value="moonpay">MoonPay (auto)</option>
+                      <option value="manual">
+                        Manual crypto transfer (you send, we approve)
+                      </option>
                     </select>
                   </div>
+
+                  {/* Manual crypto section */}
+                  {fundMethod === "manual" && (
+                    <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
+                      <div className="flex justify-between gap-3 items-center">
+                        <div>
+                          <div className="text-sm font-semibold">
+                            Manual crypto transfer
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-1">
+                            Choose a network, send funds to the address
+                            shown, then we approve the payment from admin.
+                          </div>
+                        </div>
+                        <select
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs"
+                          value={manualNetwork}
+                          onChange={(e) =>
+                            setManualNetwork(e.target
+                              .value as ManualNetwork)
+                          }
+                        >
+                          <option value="BEP20">BEP20</option>
+                          <option value="TRC20">TRC20</option>
+                          <option value="ERC20">ERC20</option>
+                          <option value="SOL">SOL</option>
+                        </select>
+                      </div>
+
+                      <div className="text-[11px] text-slate-300">
+                        Selected network:{" "}
+                        <span className="font-semibold">
+                          {manualNetwork}
+                        </span>
+                      </div>
+
+                      <div className="mt-1">
+                        <div className="text-[11px] text-slate-400 mb-1">
+                          Send funds to this address:
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <code className="flex-1 text-[11px] break-all bg-slate-900 border border-slate-700 rounded-md px-2 py-1">
+                            {MANUAL_ADDRESSES[manualNetwork]}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigator.clipboard.writeText(
+                                MANUAL_ADDRESSES[manualNetwork]
+                              )
+                            }
+                            className="px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-[11px]"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="text-[11px] text-amber-300 mt-1">
+                        Make sure you send the correct network and amount.
+                        Wrong network = lost funds.
+                      </div>
+                    </div>
+                  )}
 
                   <button
                     type="submit"
                     disabled={fundLoading}
-                    className="w-full py-2 rounded-full bg-gradient-to-r from-orange-400 via-orange-500 to-red-500 text-slate-900 font-semibold shadow hover:brightness-110 active:scale-95 transition"
+                    className="w-full py-2 rounded-full bg-gradient-to-r from-orange-400 via-orange-500 to-red-500 text-slate-900 font-semibold shadow hover:brightness-110 active:scale-95 transition disabled:opacity-70"
                   >
-                    {fundLoading ? "Processing..." : "Add Funds"}
+                    {fundLoading
+                      ? "Processing..."
+                      : fundMethod === "manual"
+                      ? "Create manual payment"
+                      : "Add Funds"}
                   </button>
                 </form>
               </div>
@@ -721,4 +832,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-
