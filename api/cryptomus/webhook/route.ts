@@ -34,7 +34,8 @@ export async function POST(req: NextRequest) {
 
     const paymentRef = adminDb.collection("payments").doc(order_id);
 
-    await adminDb.runTransaction(async (t) => {
+    await adminDb.runTransaction(async (t: any) => {
+
       const paySnap = await t.get(paymentRef);
       if (!paySnap.exists) return;
 
@@ -80,3 +81,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false }, { status: 500 });
   }
 }
+
