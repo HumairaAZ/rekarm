@@ -21,19 +21,17 @@ import {
 const POST_PRICE = 10; // $10 per post
 const COMMENT_PRICE = 5; // $5 per comment
 
-// Auto gateways – replace with your real links
+// Auto gateways (frontend links)
 const PAYMENT_LINKS: Record<
-  "heleket" | "maxelpay" | "cryptomus" | "wise",
+  "heleket" | "maxelpay" | "wise",
   string
 > = {
   heleket: "https://your-heleket-checkout-link-here",
   maxelpay: "https://your-maxelpay-checkout-link-here",
-  cryptomus: "https://your-cryptomus-checkout-link-here",
   wise: "https://wise.com/pay/me/humairaa38",
 };
 
-
-// Manual crypto addresses – replace with your real wallets
+// Manual crypto networks
 type ManualNetwork = "BEP20" | "TRC20" | "ERC20" | "SOL";
 
 const MANUAL_ADDRESSES: Record<ManualNetwork, string> = {
@@ -46,10 +44,7 @@ const MANUAL_ADDRESSES: Record<ManualNetwork, string> = {
 export default function DashboardPage() {
   const router = useRouter();
 
-  // ───────────────────────────────────────────────
   // AUTH
-  // ───────────────────────────────────────────────
-
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -65,7 +60,6 @@ export default function DashboardPage() {
       setUser(firebaseUser);
       setAuthLoading(false);
 
-      // ensure wallet doc exists
       const ref = doc(db, "users", firebaseUser.uid);
       const snap = await getDoc(ref);
       if (!snap.exists()) {
@@ -80,10 +74,7 @@ export default function DashboardPage() {
     return () => unsub();
   }, [router]);
 
-  // ───────────────────────────────────────────────
   // STATE
-  // ───────────────────────────────────────────────
-
   const [activeTab, setActiveTab] = useState<"order" | "wallet" | "orders">(
     "order"
   );
@@ -92,7 +83,6 @@ export default function DashboardPage() {
   const [orders, setOrders] = useState<DocumentData[]>([]);
   const [payments, setPayments] = useState<DocumentData[]>([]);
 
-  // order form
   const [serviceType, setServiceType] = useState<"post" | "comment">("post");
   const [postSubreddit, setPostSubreddit] = useState("");
   const [postTitle, setPostTitle] = useState("");
@@ -105,23 +95,19 @@ export default function DashboardPage() {
   const [loadingOrder, setLoadingOrder] = useState(false);
   const [orderSuccessMsg, setOrderSuccessMsg] = useState("");
 
-  // add funds form
   const [fundAmount, setFundAmount] = useState(30);
   const [fundMethod, setFundMethod] = useState<
-  "heleket" | "maxelpay" | "cryptomus" | "wise" | "manual"
->("heleket");
-
+    "heleket" | "maxelpay" | "wise" | "cryptomus" | "manual"
+  >("heleket");
   const [manualNetwork, setManualNetwork] =
     useState<ManualNetwork>("BEP20");
   const [fundLoading, setFundLoading] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState("");
-  const [lastPaymentUrl, setLastPaymentUrl] = useState<string | null>(null);
+  const [lastPaymentUrl, setLastPaymentUrl] = useState<string | null>(
+    null
+  );
 
-
-  // ───────────────────────────────────────────────
-  // LIVE FIRESTORE SUBSCRIPTIONS
-  // ───────────────────────────────────────────────
-
+  // LIVE SUBSCRIPTIONS
   useEffect(() => {
     if (!user) return;
 
@@ -168,10 +154,7 @@ export default function DashboardPage() {
     };
   }, [user]);
 
-  // ───────────────────────────────────────────────
-  // ORDER COST CALC
-  // ───────────────────────────────────────────────
-
+  // ORDER CALC
   const getCommentQty = () => {
     if (!commentText.trim()) return 1;
     return commentText
@@ -186,10 +169,7 @@ export default function DashboardPage() {
   const balance = Number(userDoc?.balance || 0);
   const insufficient = balance < cost;
 
-  // ───────────────────────────────────────────────
   // PLACE ORDER
-  // ───────────────────────────────────────────────
-
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setOrderSuccessMsg("");
@@ -267,10 +247,7 @@ export default function DashboardPage() {
     setLoadingOrder(false);
   };
 
-  // ───────────────────────────────────────────────
   // ADD FUNDS
-  // ───────────────────────────────────────────────
-
   const handleAddFunds = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
@@ -285,6 +262,7 @@ export default function DashboardPage() {
 
     setFundLoading(true);
     setPaymentMessage("");
+    setLastPaymentUrl(null);
 
     try {
       const paymentRef = await addDoc(collection(db, "payments"), {
@@ -297,42 +275,86 @@ export default function DashboardPage() {
         createdAt: serverTimestamp(),
       });
 
+      // CRYPTOMUS – create invoice via API and redirect
+      if (fundMethod === "cryptomus") {
+        const resp = await fetch("/api/cryptomus/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amount: fundAmount,
+            paymentId: paymentRef.id,
+          }),
+        });
+
+        if (!resp.ok) {
+          console.error(
+            "Cryptomus create failed",
+            await resp.text()
+          );
+          alert("Error creating Cryptomus invoice. Try again.");
+          setFundLoading(false);
+          return;
+        }
+
+        const { url } = await resp.json();
+
+        setLastPaymentUrl(url);
+        setPaymentMessage(
+          "Redirecting you to Cryptomus… If it doesn’t open automatically, tap the button below."
+        );
+
+        const isMobile = /Mobi|Android|iPhone|iPad/i.test(
+          navigator.userAgent || ""
+        );
+
+        if (isMobile) {
+          window.location.href = url;
+        } else {
+          window.open(url, "_blank");
+        }
+
+        setFundLoading(false);
+        return;
+      }
+
+      // MANUAL CRYPTO
       if (fundMethod === "manual") {
         const addr = MANUAL_ADDRESSES[manualNetwork];
         setPaymentMessage(
-          `Thank your payment. After network confirmation we will approve it from admin and your ReKarm wallet will update.`
+          `Manual payment created. Send $${fundAmount} on ${manualNetwork} to: ${addr}. After network confirmation we will approve it from admin and your ReKarm wallet will update.`
         );
+        setFundLoading(false);
+        return;
+      }
+
+      // HELEKET / MAXELPAY / WISE
+      const baseLink = PAYMENT_LINKS[fundMethod as "heleket" | "maxelpay" | "wise"];
+      if (baseLink) {
+        let payUrl = baseLink;
+
+        // Wise uses fixed pay link – don't append params
+        if (fundMethod !== "wise") {
+          payUrl = `${baseLink}?amount=${encodeURIComponent(
+            fundAmount
+          )}&payment_id=${encodeURIComponent(paymentRef.id)}`;
+        }
+
+        setLastPaymentUrl(payUrl);
+        setPaymentMessage(
+          "Redirecting you to secure checkout… If it doesn’t open automatically, tap the button below."
+        );
+
+        const isMobile = /Mobi|Android|iPhone|iPad/i.test(
+          navigator.userAgent || ""
+        );
+
+        if (isMobile) {
+          window.location.href = payUrl;
+        } else {
+          window.open(payUrl, "_blank");
+        }
       } else {
-       const baseLink = PAYMENT_LINKS[fundMethod];
-if (baseLink) {
-  let payUrl = baseLink;
-
-  // Wise uses a fixed pay link – no extra query params
-  if (fundMethod !== "wise") {
-    payUrl = `${baseLink}?amount=${encodeURIComponent(
-      fundAmount
-    )}&payment_id=${encodeURIComponent(paymentRef.id)}`;
-  }
-
-  setLastPaymentUrl(payUrl);
-  setPaymentMessage(
-    "Redirecting you to secure checkout… If it doesn’t open automatically, tap the button below."
-  );
-
-  // Try auto-redirect. Mobile often blocks window.open, so we use location.href there.
-  const isMobile = /Mobi|Android|iPhone|iPad/i.test(
-    navigator.userAgent || ""
-  );
-
-  if (isMobile) {
-    window.location.href = payUrl;
-  } else {
-    window.open(payUrl, "_blank");
-  }
-} else {
-  alert("Payment created, but no gateway link configured.");
-}
-
+        alert("Payment created, but no gateway link configured.");
       }
     } catch (err) {
       console.error(err);
@@ -341,10 +363,6 @@ if (baseLink) {
 
     setFundLoading(false);
   };
-
-  // ───────────────────────────────────────────────
-  // AUTH LOADING
-  // ───────────────────────────────────────────────
 
   if (authLoading)
     return (
@@ -355,9 +373,7 @@ if (baseLink) {
 
   if (!user) return null;
 
-  // ───────────────────────────────────────────────
-  // UI
-  // ───────────────────────────────────────────────
+  const walletBalance = Number(userDoc?.balance || 0);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50 flex flex-col">
@@ -391,7 +407,6 @@ if (baseLink) {
       {/* MAIN */}
       <main className="flex-1">
         <div className="max-w-5xl mx-auto px-4 py-8 space-y-6">
-          {/* HEADER ROW */}
           <div className="flex flex-col sm:flex-row justify-between gap-4">
             <div>
               <h1 className="text-2xl font-semibold">Dashboard</h1>
@@ -400,11 +415,12 @@ if (baseLink) {
               </p>
             </div>
 
-            {/* WALLET CARD */}
             <div className="rounded-2xl border border-orange-400/70 bg-gradient-to-br from-orange-500/25 via-red-500/25 to-rose-500/25 px-6 py-3 shadow-[0_0_30px_rgba(248,113,113,0.35)] min-w-[190px] text-right">
-              <div className="text-xs text-orange-50/90">Wallet Balance</div>
+              <div className="text-xs text-orange-50/90">
+                Wallet Balance
+              </div>
               <div className="text-3xl font-bold text-orange-50">
-                ${balance.toFixed(2)}
+                ${walletBalance.toFixed(2)}
               </div>
 
               <div className="text-[11px] text-orange-50/70 mt-1">
@@ -419,7 +435,6 @@ if (baseLink) {
             </div>
           </div>
 
-          {/* TABS */}
           <div className="rounded-2xl border border-slate-800 bg-slate-900/95 p-5 shadow-xl">
             <div className="flex gap-3 mb-6">
               {["order", "wallet", "orders"].map((tab) => (
@@ -595,7 +610,6 @@ if (baseLink) {
                       </button>
                     </div>
 
-                    {/* IMPORTANT REFUND POLICY */}
                     <div className="mt-1 px-3 py-3 rounded-lg bg-rose-950 border border-rose-500/80 text-[11px] text-rose-100 font-medium space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="text-xs">⚠</span>
@@ -640,8 +654,9 @@ if (baseLink) {
               <div className="space-y-4 text-sm">
                 <h3 className="text-lg font-semibold">Add Funds</h3>
                 <p className="text-slate-400">
-                  Use Heleket, MaxelPay, Cryptomus or send crypto directly.
-                  
+                  Use Heleket, MaxelPay, Wise, Cryptomus or send crypto
+                  manually. Manual payments are approved from admin after
+                  network confirmation.
                 </p>
 
                 <form onSubmit={handleAddFunds} className="space-y-4">
@@ -660,19 +675,20 @@ if (baseLink) {
                       Payment Method
                     </label>
                     <select
-  className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700"
-  value={fundMethod}
-  onChange={(e) => setFundMethod(e.target.value as any)}
->
-  <option value="heleket">Heleket (auto)</option>
-  <option value="maxelpay">MaxelPay (auto)</option>
-  <option value="cryptomus">Cryptomus (auto)</option>
-  <option value="wise">Wise (manual card/bank via Wise)</option>
-  <option value="manual">
-    Manual crypto transfer (you send, we approve)
-  </option>
-</select>
-
+                      className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700"
+                      value={fundMethod}
+                      onChange={(e) =>
+                        setFundMethod(e.target.value as any)
+                      }
+                    >
+                      <option value="heleket">Heleket (auto)</option>
+                      <option value="maxelpay">MaxelPay (auto)</option>
+                      <option value="wise">Wise (auto)</option>
+                      <option value="cryptomus">Cryptomus (crypto auto)</option>
+                      <option value="manual">
+                        Manual crypto transfer (you send, we approve)
+                      </option>
+                    </select>
                   </div>
 
                   {fundMethod === "manual" && (
@@ -744,17 +760,18 @@ if (baseLink) {
                       {paymentMessage}
                     </div>
                   )}
-                   {lastPaymentUrl && (
-  <div className="mt-2">
-    <a
-      href={lastPaymentUrl}
-      target="_blank"
-      className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-600"
-    >
-      Open payment page
-    </a>
-  </div>
-)}
+
+                  {lastPaymentUrl && (
+                    <div className="mt-2">
+                      <a
+                        href={lastPaymentUrl}
+                        target="_blank"
+                        className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-600"
+                      >
+                        Open payment page
+                      </a>
+                    </div>
+                  )}
 
                   <button
                     type="submit"
@@ -764,7 +781,7 @@ if (baseLink) {
                     {fundLoading
                       ? "Processing..."
                       : fundMethod === "manual"
-                      ? "I SENT PAYMENT ALREADY"
+                      ? "Create manual payment"
                       : "Add Funds"}
                   </button>
                 </form>
@@ -867,4 +884,3 @@ if (baseLink) {
     </div>
   );
 }
-
