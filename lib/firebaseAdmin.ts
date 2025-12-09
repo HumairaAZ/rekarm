@@ -21,3 +21,6 @@ if (!admin.apps.length) {
 
 export const adminDb = admin.firestore();
 export const adminAuth = admin.auth();
+
+// 👇 this is what your webhook files need
+export const adminFieldValue = admin.firestore.FieldValue;
