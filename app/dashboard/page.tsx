@@ -2,8 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { User, onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, db } from "../../lib/firebase";
+import {
+  User,
+  onAuthStateChanged,
+  signOut,
+} from "firebase/auth";
 import {
   collection,
   addDoc,
@@ -21,30 +25,12 @@ import {
 const POST_PRICE = 10; // $10 per post
 const COMMENT_PRICE = 5; // $5 per comment
 
-// Auto gateways (frontend links)
-const PAYMENT_LINKS: Record<
-  "heleket" | "maxelpay" | "wise",
-  string
-> = {
-  heleket: "https://your-heleket-checkout-link-here",
-  maxelpay: "https://your-maxelpay-checkout-link-here",
-  wise: "https://wise.com/pay/me/humairaa38",
-};
-
-// Manual crypto networks
-type ManualNetwork = "BEP20" | "TRC20" | "ERC20" | "SOL";
-
-const MANUAL_ADDRESSES: Record<ManualNetwork, string> = {
-  BEP20: "0xYOUR_BEP20_ADDRESS_HERE",
-  TRC20: "TXYOUR_TRC20_ADDRESS_HERE",
-  ERC20: "0xYOUR_ERC20_ADDRESS_HERE",
-  SOL: "YOUR_SOL_ADDRESS_HERE",
-};
+type FundMethod = "cryptomus" | "heleket";
 
 export default function DashboardPage() {
   const router = useRouter();
 
-  // AUTH
+  // auth
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -74,40 +60,11 @@ export default function DashboardPage() {
     return () => unsub();
   }, [router]);
 
-  // STATE
-  const [activeTab, setActiveTab] = useState<"order" | "wallet" | "orders">(
-    "order"
-  );
-
+  // user profile + live data
   const [userDoc, setUserDoc] = useState<any | null>(null);
   const [orders, setOrders] = useState<DocumentData[]>([]);
   const [payments, setPayments] = useState<DocumentData[]>([]);
 
-  const [serviceType, setServiceType] = useState<"post" | "comment">("post");
-  const [postSubreddit, setPostSubreddit] = useState("");
-  const [postTitle, setPostTitle] = useState("");
-  const [postBody, setPostBody] = useState("");
-  const [postFlair, setPostFlair] = useState("");
-
-  const [commentPostLink, setCommentPostLink] = useState("");
-  const [commentText, setCommentText] = useState("");
-
-  const [loadingOrder, setLoadingOrder] = useState(false);
-  const [orderSuccessMsg, setOrderSuccessMsg] = useState("");
-
-  const [fundAmount, setFundAmount] = useState(30);
-  const [fundMethod, setFundMethod] = useState<
-    "heleket" | "maxelpay" | "wise" | "cryptomus" | "manual"
-  >("heleket");
-  const [manualNetwork, setManualNetwork] =
-    useState<ManualNetwork>("BEP20");
-  const [fundLoading, setFundLoading] = useState(false);
-  const [paymentMessage, setPaymentMessage] = useState("");
-  const [lastPaymentUrl, setLastPaymentUrl] = useState<string | null>(
-    null
-  );
-
-  // LIVE SUBSCRIPTIONS
   useEffect(() => {
     if (!user) return;
 
@@ -154,7 +111,34 @@ export default function DashboardPage() {
     };
   }, [user]);
 
-  // ORDER CALC
+  // tabs
+  const [activeTab, setActiveTab] = useState<"order" | "wallet" | "orders">(
+    "order"
+  );
+
+  // order form
+  const [serviceType, setServiceType] = useState<"post" | "comment">("post");
+  const [postSubreddit, setPostSubreddit] = useState("");
+  const [postTitle, setPostTitle] = useState("");
+  const [postBody, setPostBody] = useState("");
+  const [postFlair, setPostFlair] = useState("");
+
+  const [commentPostLink, setCommentPostLink] = useState("");
+  const [commentText, setCommentText] = useState("");
+
+  const [loadingOrder, setLoadingOrder] = useState(false);
+  const [orderSuccessMsg, setOrderSuccessMsg] = useState("");
+
+  // wallet
+  const [fundAmount, setFundAmount] = useState<number>(30);
+  const [fundMethod, setFundMethod] = useState<FundMethod>("cryptomus");
+  const [fundLoading, setFundLoading] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState("");
+  const [lastPaymentUrl, setLastPaymentUrl] = useState<string | null>(
+    null
+  );
+
+  // helpers
   const getCommentQty = () => {
     if (!commentText.trim()) return 1;
     return commentText
@@ -169,7 +153,7 @@ export default function DashboardPage() {
   const balance = Number(userDoc?.balance || 0);
   const insufficient = balance < cost;
 
-  // PLACE ORDER
+  // place order
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setOrderSuccessMsg("");
@@ -236,7 +220,6 @@ export default function DashboardPage() {
       setPostFlair("");
       setCommentPostLink("");
       setCommentText("");
-
       setOrderSuccessMsg("Order placed successfully.");
       setActiveTab("orders");
     } catch (err: any) {
@@ -247,129 +230,75 @@ export default function DashboardPage() {
     setLoadingOrder(false);
   };
 
-  // ADD FUNDS
+  // add funds via cryptomus / heleket
   const handleAddFunds = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
-    if (fundAmount <= 0) {
-      alert("Enter a valid amount.");
-      return;
-    }
-    if (fundMethod === "manual" && !manualNetwork) {
-      alert("Select a network.");
-      return;
-    }
-
-    setFundLoading(true);
     setPaymentMessage("");
     setLastPaymentUrl(null);
 
-    try {
-      const paymentRef = await addDoc(collection(db, "payments"), {
-        userId: user.uid,
-        email: user.email,
-        amount: fundAmount,
-        method: fundMethod,
-        network: fundMethod === "manual" ? manualNetwork : null,
-        status: "pending",
-        createdAt: serverTimestamp(),
-      });
-
-      // CRYPTOMUS – create invoice via API and redirect
-      if (fundMethod === "cryptomus") {
-        const resp = await fetch("/api/cryptomus/create", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            amount: fundAmount,
-            paymentId: paymentRef.id,
-          }),
-        });
-
-        if (!resp.ok) {
-          console.error(
-            "Cryptomus create failed",
-            await resp.text()
-          );
-          alert("Error creating Cryptomus invoice. Try again.");
-          setFundLoading(false);
-          return;
-        }
-
-        const { url } = await resp.json();
-
-        setLastPaymentUrl(url);
-        setPaymentMessage(
-          "Redirecting you to Cryptomus… If it doesn’t open automatically, tap the button below."
-        );
-
-        const isMobile = /Mobi|Android|iPhone|iPad/i.test(
-          navigator.userAgent || ""
-        );
-
-        if (isMobile) {
-          window.location.href = url;
-        } else {
-          window.open(url, "_blank");
-        }
-
-        setFundLoading(false);
-        return;
-      }
-
-      // MANUAL CRYPTO
-      if (fundMethod === "manual") {
-        const addr = MANUAL_ADDRESSES[manualNetwork];
-        setPaymentMessage(
-          `Manual payment created. Send $${fundAmount} on ${manualNetwork} to: ${addr}. After network confirmation we will approve it from admin and your ReKarm wallet will update.`
-        );
-        setFundLoading(false);
-        return;
-      }
-
-      // HELEKET / MAXELPAY / WISE
-      const baseLink = PAYMENT_LINKS[fundMethod as "heleket" | "maxelpay" | "wise"];
-      if (baseLink) {
-        let payUrl = baseLink;
-
-        // Wise uses fixed pay link – don't append params
-        if (fundMethod !== "wise") {
-          payUrl = `${baseLink}?amount=${encodeURIComponent(
-            fundAmount
-          )}&payment_id=${encodeURIComponent(paymentRef.id)}`;
-        }
-
-        setLastPaymentUrl(payUrl);
-        setPaymentMessage(
-          "Redirecting you to secure checkout… If it doesn’t open automatically, tap the button below."
-        );
-
-        const isMobile = /Mobi|Android|iPhone|iPad/i.test(
-          navigator.userAgent || ""
-        );
-
-        if (isMobile) {
-          window.location.href = payUrl;
-        } else {
-          window.open(payUrl, "_blank");
-        }
-      } else {
-        alert("Payment created, but no gateway link configured.");
-      }
-    } catch (err) {
-      console.error(err);
-      alert("Error creating payment request.");
+    if (!userDoc || !userDoc.id) {
+      alert("User profile not loaded yet, please wait a second.");
+      return;
     }
 
-    setFundLoading(false);
+    if (!fundAmount || Number.isNaN(fundAmount) || fundAmount <= 0) {
+      alert("Please enter a valid amount.");
+      return;
+    }
+
+    if (!fundMethod) {
+      alert("Please select a payment method.");
+      return;
+    }
+
+    try {
+      setFundLoading(true);
+
+      const endpoint =
+        fundMethod === "cryptomus"
+          ? "/api/cryptomus/create"
+          : "/api/heleket/create";
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: Number(fundAmount),
+          userId: userDoc.id,
+          email: userDoc.email || user?.email || null,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.paymentUrl) {
+        console.error("Add funds error", data);
+        alert(data.error || "Error creating payment.");
+        return;
+      }
+
+      setPaymentMessage(
+        "We opened the secure payment page. After it shows PAID, your ReKarm wallet will auto-update (it can take a few minutes)."
+      );
+      setLastPaymentUrl(data.paymentUrl);
+
+      // mobile + desktop friendly
+      window.location.href = data.paymentUrl;
+    } catch (err) {
+      console.error("Add funds error", err);
+      alert("Error creating payment request.");
+    } finally {
+      setFundLoading(false);
+    }
   };
 
-  if (authLoading)
+  if (authLoading) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center text-sm">
         Loading dashboard…
       </div>
     );
+  }
 
   if (!user) return null;
 
@@ -422,11 +351,9 @@ export default function DashboardPage() {
               <div className="text-3xl font-bold text-orange-50">
                 ${walletBalance.toFixed(2)}
               </div>
-
               <div className="text-[11px] text-orange-50/70 mt-1">
                 Posts ${POST_PRICE} · Comments ${COMMENT_PRICE}
               </div>
-
               <div className="text-[10px] text-orange-200 mt-2">
                 🔥 Only 4 posting slots left today
                 <br />
@@ -618,10 +545,9 @@ export default function DashboardPage() {
                         </span>
                       </div>
                       <p>
-                        We do{" "}
-                        <span className="font-bold underline">not</span> issue
-                        refunds if your post or comments are removed by Reddit
-                        moderators or filtered by the site.
+                        We do <span className="font-bold underline">not</span>{" "}
+                        issue refunds if your post or comments are removed by
+                        Reddit moderators or filtered by the site.
                       </p>
                       <p>
                         It is <span className="font-semibold">your job</span> to
@@ -654,9 +580,9 @@ export default function DashboardPage() {
               <div className="space-y-4 text-sm">
                 <h3 className="text-lg font-semibold">Add Funds</h3>
                 <p className="text-slate-400">
-                  Use Heleket, MaxelPay, Wise, Cryptomus or send crypto
-                  manually. Manual payments are approved from admin after
-                  network confirmation.
+                  Pay via Cryptomus or Heleket. After the invoice shows{" "}
+                  <span className="font-semibold">PAID</span>, your ReKarm
+                  wallet auto-updates (can take a few minutes).
                 </p>
 
                 <form onSubmit={handleAddFunds} className="space-y-4">
@@ -666,7 +592,9 @@ export default function DashboardPage() {
                       type="number"
                       className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700"
                       value={fundAmount}
-                      onChange={(e) => setFundAmount(Number(e.target.value))}
+                      onChange={(e) =>
+                        setFundAmount(Number(e.target.value))
+                      }
                     />
                   </div>
 
@@ -678,82 +606,17 @@ export default function DashboardPage() {
                       className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700"
                       value={fundMethod}
                       onChange={(e) =>
-                        setFundMethod(e.target.value as any)
+                        setFundMethod(e.target.value as FundMethod)
                       }
                     >
-                      <option value="heleket">Heleket (auto)</option>
-                      <option value="maxelpay">MaxelPay (auto)</option>
-                      <option value="wise">Wise (auto)</option>
-                      <option value="cryptomus">Cryptomus (crypto auto)</option>
-                      <option value="manual">
-                        Manual crypto transfer (you send, we approve)
+                      <option value="cryptomus">
+                        Crypto (Cryptomus)
+                      </option>
+                      <option value="heleket">
+                        Crypto (Heleket)
                       </option>
                     </select>
                   </div>
-
-                  {fundMethod === "manual" && (
-                    <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
-                      <div className="flex justify-between gap-3 items-center">
-                        <div>
-                          <div className="text-sm font-semibold">
-                            Manual crypto transfer
-                          </div>
-                          <div className="text-[11px] text-slate-400 mt-1">
-                            Choose a network, send funds to the address shown,
-                            then we approve the payment from admin.
-                          </div>
-                        </div>
-                        <select
-                          className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs"
-                          value={manualNetwork}
-                          onChange={(e) =>
-                            setManualNetwork(
-                              e.target.value as ManualNetwork
-                            )
-                          }
-                        >
-                          <option value="BEP20">BEP20</option>
-                          <option value="TRC20">TRC20</option>
-                          <option value="ERC20">ERC20</option>
-                          <option value="SOL">SOL</option>
-                        </select>
-                      </div>
-
-                      <div className="text-[11px] text-slate-300">
-                        Selected network:{" "}
-                        <span className="font-semibold">
-                          {manualNetwork}
-                        </span>
-                      </div>
-
-                      <div className="mt-1">
-                        <div className="text-[11px] text-slate-400 mb-1">
-                          Send funds to this address:
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <code className="flex-1 text-[11px] break-all bg-slate-900 border border-slate-700 rounded-md px-2 py-1">
-                            {MANUAL_ADDRESSES[manualNetwork]}
-                          </code>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigator.clipboard.writeText(
-                                MANUAL_ADDRESSES[manualNetwork]
-                              )
-                            }
-                            className="px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-[11px]"
-                          >
-                            Copy
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="text-[11px] text-amber-300 mt-1">
-                        Make sure you send the correct network and amount.
-                        Wrong network = lost funds.
-                      </div>
-                    </div>
-                  )}
 
                   {paymentMessage && (
                     <div className="w-full p-3 rounded-lg bg-emerald-700/15 border border-emerald-500 text-emerald-200 text-[13px]">
@@ -778,11 +641,7 @@ export default function DashboardPage() {
                     disabled={fundLoading}
                     className="w-full py-2 rounded-full bg-gradient-to-r from-orange-400 via-orange-500 to-red-500 text-slate-900 font-semibold shadow hover:brightness-110 active:scale-95 transition disabled:opacity-70"
                   >
-                    {fundLoading
-                      ? "Processing..."
-                      : fundMethod === "manual"
-                      ? "Create manual payment"
-                      : "Add Funds"}
+                    {fundLoading ? "Processing..." : "Add Funds"}
                   </button>
                 </form>
               </div>
@@ -818,13 +677,15 @@ export default function DashboardPage() {
                             <div className="font-semibold">
                               Reddit Comments
                             </div>
-                            <a
-                              href={o.postLink}
-                              target="_blank"
-                              className="text-orange-300 underline"
-                            >
-                              Target Thread
-                            </a>
+                            {o.postLink && (
+                              <a
+                                href={o.postLink}
+                                target="_blank"
+                                className="text-orange-300 underline"
+                              >
+                                Target Thread
+                              </a>
+                            )}
                           </>
                         )}
                         <div className="text-slate-400 text-xs">
