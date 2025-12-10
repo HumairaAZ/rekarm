@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { auth, db } from "../../lib/firebase";
 import {
   User,
@@ -310,9 +311,15 @@ export default function DashboardPage() {
       <header className="border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-orange-400 via-red-500 to-rose-500 flex items-center justify-center font-bold text-slate-950 text-lg">
-              R
-            </div>
+            <div className="h-10 w-10 rounded-2xl overflow-hidden flex items-center justify-center">
+  <Image
+    src="/rekarm-logo-64.png"   // put your logo file in /public
+    alt="ReKarm Logo"
+    width={40}
+    height={40}
+    className="object-cover"
+  />
+</div>
             <div>
               <div className="font-semibold text-lg">ReKarm</div>
               <div className="text-xs text-slate-400">
@@ -729,4 +736,5 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 
