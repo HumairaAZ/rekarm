@@ -24,7 +24,7 @@ import {
 } from "firebase/firestore";
 
 const POST_PRICE = 10; // $10 per post
-const COMMENT_PRICE = 5; // $5 per comment
+const COMMENT_PRICE = 3; // $5 per comment
 
 type FundMethod = "cryptomus" | "heleket";
 
@@ -354,7 +354,7 @@ export default function DashboardPage() {
               <div className="text-3xl font-bold text-orange-50">
                 ${walletBalance.toFixed(2)}
               </div>
-              <div className="text-[11px] text-orange-50/70 mt-1">
+              <div className="text-[14px] text-orange-50/70 mt-1">
                 Posts ${POST_PRICE} · Comments ${COMMENT_PRICE}
               </div>
               
@@ -732,6 +732,7 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 
 
 
