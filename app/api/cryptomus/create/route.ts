@@ -1,4 +1,6 @@
-// app/api/cryptomus/create/route.ts
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+/// app/api/cryptomus/create/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { adminDb, adminFieldValue } from "@/lib/firebaseAdmin";
@@ -84,3 +86,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
+
