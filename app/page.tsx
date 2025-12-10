@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
@@ -132,16 +133,20 @@ export default function HomePage() {
       <header className="border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-2xl bg-gradient-to-br from-orange-400 via-red-500 to-rose-500 flex items-center justify-center text-sm font-bold text-slate-950">
-              R
-            </div>
+            <div className="flex items-center gap-3">
+  <Image
+    src="/rekarm-logo.png"
+    alt="ReKarm logo"
+    width={40}
+    height={40}
+    className="rounded-2xl"
+  />
+  <div>
             <div className="leading-tight">
               <div className="font-semibold text-lg tracking-tight">
                 ReKarm
               </div>
-              <div className="text-xs text-slate-400">
-                Reddit post & comment service · rekarm.com
-              </div>
+              
             </div>
           </div>
 
