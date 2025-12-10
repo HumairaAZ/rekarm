@@ -311,7 +311,7 @@ export default function DashboardPage() {
       <header className="border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-3">
+           
   <Image
     src="/rekarm-logo.png"
     alt="ReKarm logo"
@@ -320,12 +320,10 @@ export default function DashboardPage() {
     className="rounded-2xl"
   />
   <div>
-            <div>
               <div className="font-semibold text-lg">ReKarm</div>
               
             </div>
           </div>
-
           <button
             onClick={async () => {
               await signOut(auth);
@@ -734,6 +732,7 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 
 
 
