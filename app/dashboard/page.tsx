@@ -311,20 +311,18 @@ export default function DashboardPage() {
       <header className="border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl overflow-hidden flex items-center justify-center">
+            <div className="flex items-center gap-3">
   <Image
-    src="/rekarm-logo-64.png"   // put your logo file in /public
-    alt="ReKarm Logo"
+    src="/rekarm-logo.png"
+    alt="ReKarm logo"
     width={40}
     height={40}
-    className="object-cover"
+    className="rounded-2xl"
   />
-</div>
+  <div>
             <div>
               <div className="font-semibold text-lg">ReKarm</div>
-              <div className="text-xs text-slate-400">
-                Reddit post & comment service
-              </div>
+              
             </div>
           </div>
 
@@ -736,5 +734,6 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 
 
