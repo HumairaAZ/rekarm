@@ -141,9 +141,11 @@ export default function HomePage() {
     height={40}
     className="rounded-2xl"
   />
-  <div>
-            <div>
-              <div className="font-semibold text-lg">ReKarm</div>
+  </div>
+            <div className="leading-tight">
+              <div className="font-semibold text-lg tracking-tight">
+                ReKarm
+              </div>
               
             </div>
           </div>
