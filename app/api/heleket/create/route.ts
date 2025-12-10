@@ -16,8 +16,15 @@ export async function POST(req: NextRequest) {
     }
 
     const merchant = process.env.HELEKET_MERCHANT_ID;
-    const apiKey = process.env.HELEKET_API_KEY;
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+
+// accept either HELEKET_API_KEY or HELEKET_PAYMENT_API_KEY
+const apiKey =
+  process.env.HELEKET_API_KEY || process.env.HELEKET_PAYMENT_API_KEY;
+
+// again, support both names for base url
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_BASE_URL;
+
 
     if (!merchant || !apiKey || !siteUrl) {
       return NextResponse.json({ error: "Heleket env vars missing" }, { status: 500 });
@@ -85,4 +92,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
+
 
