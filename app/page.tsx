@@ -130,9 +130,9 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50 flex flex-col">
       {/* TOP NAV */}
-      <header className="border-b border-slate-800 bg-slate-950/95 backdrop-blur">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
-         
+       <header className="border-b border-slate-800 bg-slate-950/95 backdrop-blur">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
             <div className="flex items-center gap-3">
   <Image
     src="/rekarm-logo.png"
@@ -142,10 +142,8 @@ export default function HomePage() {
     className="rounded-2xl"
   />
   <div>
-            <div className="leading-tight">
-              <div className="font-semibold text-lg tracking-tight">
-                ReKarm
-              </div>
+            <div>
+              <div className="font-semibold text-lg">ReKarm</div>
               
             </div>
           </div>
