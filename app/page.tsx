@@ -210,15 +210,15 @@ export default function HomePage() {
 
                 <ul className="space-y-2 text-base text-slate-200">
                   <li>• Order Reddit posts into specific subreddits.</li>
-                  <li>• Order Reddit comments line-by-line on any thread.</li>
+                  <li>• Order Reddit comments on any thread.</li>
                   <li>
-                    • No need to worry about your own accounts getting banned —
+                    • No need to worry about your own accounts getting banned;
                     we handle the posting side.
                   </li>
                 </ul>
 
                 <p className="text-xs text-slate-500">
-                  Keywords: reddit post service · reddit comment service ·
+                   reddit post service · reddit comment service ·
                   reddit marketing.
                 </p>
               </div>
@@ -365,8 +365,8 @@ export default function HomePage() {
                     Aged, high-karma accounts
                   </h3>
                   <p className="text-slate-300">
-                    Posts and comments come from seasoned Reddit profiles that
-                    already look natural inside their subreddits.
+                    Posts and comments come from Reddit profiles that
+                    already have karma built and look natural.
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4">
