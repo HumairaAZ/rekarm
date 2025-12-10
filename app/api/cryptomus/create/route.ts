@@ -15,8 +15,12 @@ export async function POST(req: NextRequest) {
     }
 
     const merchant = process.env.CRYPTOMUS_MERCHANT_ID;
-    const apiKey = process.env.CRYPTOMUS_API_KEY;
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+const apiKey = process.env.CRYPTOMUS_API_KEY;
+
+// accept either NEXT_PUBLIC_SITE_URL or NEXT_PUBLIC_BASE_URL
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_BASE_URL;
+
 
     if (!merchant || !apiKey || !siteUrl) {
       return NextResponse.json({ error: "Cryptomus env vars missing" }, { status: 500 });
@@ -86,4 +90,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
+
 
