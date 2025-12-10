@@ -1,3 +1,6 @@
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 // app/api/heleket/create/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
@@ -82,3 +85,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
+
