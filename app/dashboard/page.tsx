@@ -354,11 +354,7 @@ export default function DashboardPage() {
               <div className="text-[11px] text-orange-50/70 mt-1">
                 Posts ${POST_PRICE} · Comments ${COMMENT_PRICE}
               </div>
-              <div className="text-[10px] text-orange-200 mt-2">
-                🔥 Only 4 posting slots left today
-                <br />
-                ⏳ Comment queue 60% full
-              </div>
+              
             </div>
           </div>
 
@@ -556,19 +552,7 @@ export default function DashboardPage() {
                         are about promotions, self-promo, products, services,
                         etc.
                       </p>
-                      <p>
-                        Examples that may trigger removal or flags: comments
-                        with links, comments on very old posts, heavy
-                        promotions, spammy patterns, or anything that breaks
-                        that community’s rules.
-                      </p>
-                      <p className="font-semibold">
-                        By placing an order, you agree that{" "}
-                        <span className="underline">
-                          we don’t make refunds
-                        </span>{" "}
-                        for moderator removals or Reddit’s automated filters.
-                      </p>
+                     
                     </div>
                   </div>
                 </form>
@@ -745,3 +729,4 @@ export default function DashboardPage() {
     </div>
   );
 }
+
