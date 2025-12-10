@@ -12,15 +12,14 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "ReKarm – Reddit SMM Panel",
-  description: "Reddit post & comment marketing from high karma aged accounts.",
+export const metadata = {
+  title: "ReKarm – Reddit post & comment panel",
+  description: "Buy Reddit posts & comments from aged high-karma accounts.",
   icons: {
     icon: "/favicon.ico",
-    shortcut: "/favicon-32x32.png",
-    apple: "/apple-touch-icon.png",
   },
 };
+
 
 export default function RootLayout({
   children,
