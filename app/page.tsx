@@ -137,9 +137,9 @@ export default function HomePage() {
   <Image
     src="/rekarm-logo.png"
     alt="ReKarm logo"
-    width={40}
-    height={40}
-    className="rounded-2xl"
+    width={32}
+    height={32}
+    className="rounded-1xl"
   />
   </div>
             <div className="leading-tight">
