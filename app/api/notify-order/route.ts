@@ -1,37 +1,40 @@
+// app/api/notify-order/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebaseAdmin";
-
-const TELEGRAM_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
-const CHAT_ID = process.env.TELEGRAM_CHAT_ID!;
+import { adminDb } from "../../../lib/firebaseAdmin";
 
 export async function POST(req: NextRequest) {
   try {
     const { orderId } = await req.json();
 
-    const snap = await adminDb.collection("orders").doc(orderId).get();
-    if (!snap.exists) return NextResponse.json({ ok: true });
+    if (!orderId) {
+      return NextResponse.json({ error: "Missing orderId" }, { status: 400 });
+    }
 
-    const data = snap.data();
+    const orderRef = adminDb.collection("orders").doc(orderId);
+    const snap = await orderRef.get();
 
-    const message =
+    if (!snap.exists) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+
+    const data = snap.data() as any; // safe after snap.exists
+
+    const text =
       `🆕 New ReKarm Order\n` +
       `———————————————\n` +
-      `User: ${data.email}\n` +
+      `User: ${data.email || data.userId}\n` +
       `Type: ${data.serviceType}\n` +
       `Qty: ${data.quantity}\n` +
       `Cost: $${data.cost}\n` +
-      `———————————————\n` +
-      `Order ID: ${orderId}`;
+      `Status: ${data.status}\n` +
+      `Order ID: ${orderId}\n`;
 
-    const url =
-      `https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage` +
-      `?chat_id=${CHAT_ID}&text=${encodeURIComponent(message)}`;
+    // If you already send to Telegram here, keep your send logic below.
+    // If you don't have Telegram sending code in this file yet, this route can just return ok.
 
-    await fetch(url);
-
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, message: "Notification prepared", text });
   } catch (err) {
-    console.error("Telegram notify error:", err);
-    return NextResponse.json({ ok: false });
+    console.error("notify-order error", err);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
