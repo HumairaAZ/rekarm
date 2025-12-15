@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "../../../lib/firebaseAdmin";
 
 export async function POST(req: NextRequest) {
+  console.log("notify-order hit"); // 
+  
   try {
     const { orderId } = await req.json();
     if (!orderId) {
