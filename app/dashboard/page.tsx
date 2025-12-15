@@ -176,7 +176,7 @@ export default function DashboardPage() {
     if (balance < cost) return;
 
     setLoadingOrder(true);
-    let createdOrderId: string | null = null;
+    
 
     try {
       await runTransaction(db, async (transaction) => {
@@ -192,7 +192,7 @@ export default function DashboardPage() {
 
         const oRef = collection(db, "orders");
         const newRef = doc(oRef);
-        createdOrderId = newRef.id;
+       
 
         const base: any = {
           userId: user.uid,
@@ -204,14 +204,7 @@ export default function DashboardPage() {
           createdAt: serverTimestamp(),
         };
 
-        if (createdOrderId) {
-  await fetch("/api/notify-order", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ orderId: createdOrderId }),
-  });
-}
-
+       
         
         if (serviceType === "post") {
           base.subreddit = postSubreddit.trim();
