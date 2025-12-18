@@ -359,9 +359,7 @@ export default function DashboardPage() {
               <div className="text-3xl font-bold text-orange-50">
                 ${walletBalance.toFixed(2)}
               </div>
-              <div className="text-[14px] text-orange-50/70 mt-1">
-                Posts ${POST_PRICE} · Comments ${COMMENT_PRICE}
-              </div>
+              
               
             </div>
           </div>
@@ -855,6 +853,7 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 
 
 
