@@ -1,253 +1,249 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { User, onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, db } from "../../lib/firebase";
+import { onAuthStateChanged, User, signOut } from "firebase/auth";
 import {
   collection,
-  query,
-  where,
-  onSnapshot,
   doc,
-  updateDoc,
+  getDoc,
+  onSnapshot,
+  orderBy,
+  query,
   runTransaction,
   serverTimestamp,
-  orderBy,
+  updateDoc,
+  where,
 } from "firebase/firestore";
 
-// 🔒 ONLY THESE EMAILS CAN ACCESS /admin
-const ADMIN_EMAILS = [
-  "humairaazmi100@gmail.com", // ⬅️ REPLACE THIS WITH YOUR EMAIL
-];
-
-type Order = {
+type OrderDoc = {
   id: string;
   userId: string;
-  email?: string;
+  email?: string | null;
   serviceType: "post" | "comment";
   quantity: number;
   cost: number;
-  status: string;
+  status: "pending" | "completed" | "cancelled";
+  createdAt?: any;
   subreddit?: string;
   postTitle?: string;
   postBody?: string;
   postFlair?: string | null;
   postLink?: string;
   commentText?: string;
-  delivery?: string;
-  createdAt?: { seconds: number; nanoseconds: number };
+
+  delivery?: string; // admin writes links here
+  completedAt?: any;
+
+  cancelledAt?: any;
+  cancelReason?: string;
+  refunded?: boolean;
+  refundedAmount?: number;
 };
 
-type Payment = {
-  id: string;
-  userId: string;
-  email?: string;
-  amount: number;
-  method: string;
-  status: string;
-  createdAt?: { seconds: number; nanoseconds: number };
-};
+const ADMIN_UIDS = ["DMu9Q7oIEZUbCyUGlJgdmMpbpWa2"]; // your UID
 
-const POST_PRICE = 10;
-const COMMENT_PRICE = 5;
+function formatDate(ts: any) {
+  try {
+    const d = ts?.toDate?.() ?? null;
+    if (!d) return "";
+    return d.toLocaleString();
+  } catch {
+    return "";
+  }
+}
 
 export default function AdminPage() {
   const router = useRouter();
 
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [ordersFilter, setOrdersFilter] = useState<"all" | "pending" | "completed">("pending");
+  // orders
+  const [orders, setOrders] = useState<OrderDoc[]>([]);
+  const [tab, setTab] = useState<"pending" | "completed" | "all">("pending");
 
-  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
-  const [updatingPaymentId, setUpdatingPaymentId] = useState<string | null>(null);
-  const [deliveryDrafts, setDeliveryDrafts] = useState<Record<string, string>>({});
+  // delivery submit
+  const [deliveryText, setDeliveryText] = useState<Record<string, string>>({});
 
-  // ───────────────── AUTH ─────────────────
+  // cancel modal state
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelOrder, setCancelOrder] = useState<OrderDoc | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelRefund, setCancelRefund] = useState(false);
+  const [savingCancel, setSavingCancel] = useState(false);
+
+  // general saving
+  const [savingComplete, setSavingComplete] = useState<Record<string, boolean>>(
+    {}
+  );
+
+  // Auth + Admin guard
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
-      if (!firebaseUser) {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      if (!u) {
         setUser(null);
         setAuthLoading(false);
-        setIsAdmin(false);
         router.push("/");
         return;
       }
-      setUser(firebaseUser);
-      setAuthLoading(false);
 
-      const email = firebaseUser.email || "";
-      const allowed = ADMIN_EMAILS.includes(email);
-      setIsAdmin(allowed);
-
-      if (!allowed) {
-        // non-admin logged in user → kick them to dashboard
+      // only allow admin UID(s)
+      if (!ADMIN_UIDS.includes(u.uid)) {
+        setUser(u);
+        setAuthLoading(false);
         router.push("/dashboard");
+        return;
       }
+
+      setUser(u);
+      setAuthLoading(false);
     });
 
     return () => unsub();
   }, [router]);
 
-  // ───────────────── FIRESTORE SUBSCRIPTIONS ─────────────────
+  // Subscribe orders
   useEffect(() => {
-    if (!user || !isAdmin) return;
+    if (!user) return;
+    if (!ADMIN_UIDS.includes(user.uid)) return;
 
-    const qOrders = query(
-      collection(db, "orders"),
-      orderBy("createdAt", "desc")
-    );
-    const unsubOrders = onSnapshot(qOrders, (snap) => {
-      const arr: Order[] = [];
-      snap.forEach((d) =>
-        arr.push({ id: d.id, ...(d.data() as any) })
-      );
-      setOrders(arr);
+    const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
+
+    const unsub = onSnapshot(q, (snap) => {
+      const arr: any[] = [];
+      snap.forEach((d) => arr.push({ id: d.id, ...d.data() }));
+      setOrders(arr as OrderDoc[]);
     });
 
-    const qPayments = query(
-      collection(db, "payments"),
-      orderBy("createdAt", "desc")
-    );
-    const unsubPayments = onSnapshot(qPayments, (snap) => {
-      const arr: Payment[] = [];
-      snap.forEach((d) =>
-        arr.push({ id: d.id, ...(d.data() as any) })
-      );
-      setPayments(arr);
-    });
+    return () => unsub();
+  }, [user]);
 
-    return () => {
-      unsubOrders();
-      unsubPayments();
-    };
-  }, [user, isAdmin]);
+  const filtered = useMemo(() => {
+    if (tab === "all") return orders;
+    return orders.filter((o) => o.status === tab);
+  }, [orders, tab]);
 
-  // ───────────────── HELPERS ─────────────────
-  const formatDate = (ts?: { seconds: number; nanoseconds: number }) => {
-    if (!ts) return "";
-    const d = new Date(ts.seconds * 1000);
-    return d.toLocaleString();
-  };
+  const totalRevenue = useMemo(() => {
+    // revenue = completed, not cancelled
+    return orders
+      .filter((o) => o.status === "completed")
+      .reduce((sum, o) => sum + Number(o.cost || 0), 0);
+  }, [orders]);
 
-  const handleLogout = async () => {
-    await signOut(auth);
-    router.push("/");
-  };
+  const pendingCount = useMemo(
+    () => orders.filter((o) => o.status === "pending").length,
+    [orders]
+  );
 
-  const filteredOrders =
-    ordersFilter === "all"
-      ? orders
-      : orders.filter((o) => o.status === ordersFilter);
-
-  const totalRevenue = orders.reduce((sum, o) => sum + (o.cost || 0), 0);
-  const pendingCount = orders.filter((o) => o.status === "pending").length;
-  const completedCount = orders.filter((o) => o.status === "completed").length;
-
-  // ───────────────── ORDER ACTIONS ─────────────────
-
-  const handleCopy = (text: string) => {
-    if (!text) return;
-    navigator.clipboard.writeText(text);
-  };
-
-  const handleSaveDelivery = async (order: Order) => {
-    const delivery = deliveryDrafts[order.id] ?? order.delivery ?? "";
-    setUpdatingOrderId(order.id);
+  // Copy helper
+  const copyText = async (text: string) => {
     try {
-      await updateDoc(doc(db, "orders", order.id), {
-        delivery,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (e) {
-      console.error(e);
-      alert("Failed to save delivery.");
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
     }
-    setUpdatingOrderId(null);
   };
 
-  const handleMarkCompleted = async (order: Order) => {
-    const delivery = deliveryDrafts[order.id] ?? order.delivery ?? "";
-    const ref = doc(db, "orders", order.id);
-    setUpdatingOrderId(order.id);
+  const openCancel = (o: OrderDoc) => {
+    setCancelOrder(o);
+    setCancelReason("");
+    setCancelRefund(false);
+    setCancelOpen(true);
+  };
+
+  const doCancel = async () => {
+    if (!cancelOrder) return;
+    if (!user) return;
+
+    setSavingCancel(true);
+
     try {
+      const orderRef = doc(db, "orders", cancelOrder.id);
+
+      await runTransaction(db, async (tx) => {
+        const oSnap = await tx.get(orderRef);
+        if (!oSnap.exists()) throw new Error("Order not found.");
+        const oData = oSnap.data() as any;
+
+        if (oData.status !== "pending") {
+          throw new Error("Only pending orders can be cancelled.");
+        }
+
+        // Update order status
+        tx.update(orderRef, {
+          status: "cancelled",
+          cancelledAt: serverTimestamp(),
+          cancelReason: cancelReason.trim() || "Cancelled by admin",
+          refunded: cancelRefund,
+          refundedAmount: cancelRefund ? Number(oData.cost || 0) : 0,
+        });
+
+        // Optional refund to wallet
+        if (cancelRefund) {
+          const userId = oData.userId;
+          if (userId) {
+            const userRef = doc(db, "users", userId);
+            const uSnap = await tx.get(userRef);
+            if (uSnap.exists()) {
+              const cost = Number(oData.cost || 0);
+              const current = Number(uSnap.data()?.balance || 0);
+              tx.update(userRef, { balance: current + cost });
+            }
+          }
+        }
+      });
+
+      setCancelOpen(false);
+      setCancelOrder(null);
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || "Failed to cancel.");
+    } finally {
+      setSavingCancel(false);
+    }
+  };
+
+  const markCompleted = async (o: OrderDoc) => {
+    const links = (deliveryText[o.id] || "").trim();
+    if (!links) {
+      alert("Paste the delivered post/comment link(s) first.");
+      return;
+    }
+
+    setSavingComplete((p) => ({ ...p, [o.id]: true }));
+
+    try {
+      const ref = doc(db, "orders", o.id);
       await updateDoc(ref, {
         status: "completed",
-        delivery,
-        updatedAt: serverTimestamp(),
+        delivery: links,
+        completedAt: serverTimestamp(),
       });
-    } catch (e) {
-      console.error(e);
-      alert("Failed to update order.");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to complete order.");
+    } finally {
+      setSavingComplete((p) => ({ ...p, [o.id]: false }));
     }
-    setUpdatingOrderId(null);
   };
 
-  // ───────────────── PAYMENT ACTIONS ─────────────────
-
-  const handleConfirmPayment = async (payment: Payment) => {
-    if (payment.status === "confirmed") return;
-
-    setUpdatingPaymentId(payment.id);
-    try {
-      await runTransaction(db, async (tx) => {
-        const userRef = doc(db, "users", payment.userId);
-        const userSnap = await tx.get(userRef);
-        if (!userSnap.exists()) {
-          throw new Error("User wallet not found.");
-        }
-        const currentBal = Number(userSnap.data().balance || 0);
-        const newBal = currentBal + Number(payment.amount || 0);
-
-        tx.update(userRef, { balance: newBal });
-        tx.update(doc(db, "payments", payment.id), {
-          status: "confirmed",
-          confirmedAt: serverTimestamp(),
-        });
-      });
-    } catch (e: any) {
-      console.error(e);
-      alert(e.message || "Failed to confirm payment.");
-    }
-    setUpdatingPaymentId(null);
-  };
-
-  const handleMarkPaymentFailed = async (payment: Payment) => {
-    setUpdatingPaymentId(payment.id);
-    try {
-      await updateDoc(doc(db, "payments", payment.id), {
-        status: "failed",
-        updatedAt: serverTimestamp(),
-      });
-    } catch (e) {
-      console.error(e);
-      alert("Failed to update payment.");
-    }
-    setUpdatingPaymentId(null);
-  };
-
-  // ───────────────── UI CONDITIONS ─────────────────
-
-  if (authLoading || isAdmin === null) {
+  if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-50 flex items-center justify-center">
-        Checking admin access…
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center text-sm">
+        Loading admin…
       </div>
     );
   }
 
-  // not admin → nothing to show (they will be redirected by useEffect)
-  if (!user || !isAdmin) return null;
-
-  // ───────────────── UI ─────────────────
+  // if not admin, they get redirected; show nothing
+  if (!user || !ADMIN_UIDS.includes(user.uid)) return null;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-50 flex flex-col">
-      {/* HEADER */}
+    <div className="min-h-screen bg-slate-950 text-slate-50">
+      {/* Header */}
       <header className="border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -257,426 +253,331 @@ export default function AdminPage() {
             <div>
               <div className="font-semibold text-lg">ReKarm Admin</div>
               <div className="text-xs text-slate-400">
-                Orders & payments overview
+                Pending: {pendingCount} · Revenue: ${totalRevenue.toFixed(2)}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs sm:text-sm">
-            <span className="hidden sm:inline text-slate-300">
-              {user.email}
-            </span>
-            <button
-              onClick={handleLogout}
-              className="px-4 py-1.5 text-sm rounded-full border border-slate-600 bg-slate-900 hover:border-rose-400 hover:text-rose-200 transition"
-            >
-              Logout
-            </button>
-          </div>
+          <button
+            onClick={async () => {
+              await signOut(auth);
+              router.push("/");
+            }}
+            className="px-4 py-1.5 text-sm rounded-full border border-slate-600 bg-slate-900 hover:border-rose-400 hover:text-rose-200 transition"
+          >
+            Logout
+          </button>
         </div>
       </header>
 
-      {/* MAIN */}
-      <main className="flex-1">
-        <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
-          {/* SUMMARY CARDS */}
-          <div className="grid md:grid-cols-3 gap-4">
-            <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-4">
-              <div className="text-xs text-slate-400 mb-1">Total revenue</div>
-              <div className="text-2xl font-semibold">
-                ${totalRevenue.toFixed(2)}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                At ${POST_PRICE}/post and ${COMMENT_PRICE}/comment.
-              </div>
-            </div>
+      {/* Main */}
+      <main className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+        {/* Tabs */}
+        <div className="flex gap-3">
+          {[
+            { k: "pending", label: "Pending" },
+            { k: "completed", label: "Completed" },
+            { k: "all", label: "All" },
+          ].map((t) => (
+            <button
+              key={t.k}
+              onClick={() => setTab(t.k as any)}
+              className={`px-4 py-1.5 rounded-full text-sm border transition ${
+                tab === t.k
+                  ? "bg-orange-500 text-slate-900 border-orange-400 shadow-[0_0_12px_rgba(249,115,22,0.8)] font-semibold"
+                  : "bg-slate-900 text-slate-200 border-slate-700 hover:border-slate-600"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
 
-            <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-4">
-              <div className="text-xs text-slate-400 mb-1">
-                Pending orders
-              </div>
-              <div className="text-2xl font-semibold">{pendingCount}</div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                Handle these first for fastest delivery.
-              </div>
+        {/* Orders */}
+        <div className="space-y-4">
+          {filtered.length === 0 && (
+            <div className="text-slate-400 text-sm">
+              No orders in this view.
             </div>
+          )}
 
-            <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-4">
-              <div className="text-xs text-slate-400 mb-1">
-                Completed orders
-              </div>
-              <div className="text-2xl font-semibold">{completedCount}</div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                Good to know how much has been delivered.
-              </div>
-            </div>
-          </div>
+          {filtered.map((o) => (
+            <div
+              key={o.id}
+              className="rounded-2xl border border-slate-800 bg-slate-900/95 p-5 shadow-xl"
+            >
+              <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <div className="font-semibold text-base">
+                      {o.serviceType === "post"
+                        ? `Post: r/${o.subreddit || ""}`
+                        : "Comments"}
+                    </div>
 
-          {/* TWO MAIN PANELS */}
-          <div className="grid lg:grid-cols-3 gap-6">
-            {/* LEFT: ORDERS PANEL */}
-            <div className="lg:col-span-2 space-y-4">
-              <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-4 shadow-xl">
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-lg font-semibold">Orders</h2>
-                  <div className="flex gap-2 text-xs sm:text-sm bg-slate-950 p-1 rounded-full border border-slate-700">
-                    <button
-                      onClick={() => setOrdersFilter("pending")}
-                      className={`px-3 py-1 rounded-full ${
-                        ordersFilter === "pending"
-                          ? "bg-orange-500 text-slate-900 font-semibold"
-                          : "text-slate-200"
+                    <span
+                      className={`px-3 py-1 rounded-full text-[11px] uppercase ${
+                        o.status === "completed"
+                          ? "bg-emerald-600/20 text-emerald-300"
+                          : o.status === "cancelled"
+                          ? "bg-slate-700/40 text-slate-300"
+                          : "bg-orange-500/20 text-orange-300"
                       }`}
                     >
-                      Pending
-                    </button>
-                    <button
-                      onClick={() => setOrdersFilter("completed")}
-                      className={`px-3 py-1 rounded-full ${
-                        ordersFilter === "completed"
-                          ? "bg-emerald-500 text-slate-900 font-semibold"
-                          : "text-slate-200"
-                      }`}
-                    >
-                      Completed
-                    </button>
-                    <button
-                      onClick={() => setOrdersFilter("all")}
-                      className={`px-3 py-1 rounded-full ${
-                        ordersFilter === "all"
-                          ? "bg-slate-100 text-slate-900 font-semibold"
-                          : "text-slate-200"
-                      }`}
-                    >
-                      All
-                    </button>
+                      {o.status}
+                    </span>
                   </div>
+
+                  <div className="text-slate-300 text-sm">
+                    {o.email || o.userId}
+                  </div>
+
+                  <div className="text-slate-400 text-xs">
+                    Qty: {o.quantity} · Cost: ${Number(o.cost || 0).toFixed(2)}
+                    {o.createdAt ? ` · ${formatDate(o.createdAt)}` : ""}
+                  </div>
+
+                  {o.status === "cancelled" && (
+                    <div className="mt-2 text-[12px] text-slate-200 bg-slate-800/60 border border-slate-700 rounded-xl p-3">
+                      <div className="font-semibold">Cancelled</div>
+                      <div className="text-slate-300">
+                        Reason: {o.cancelReason || "—"}
+                      </div>
+                      <div className="text-slate-400">
+                        Refund: {o.refunded ? "Yes" : "No"}
+                        {o.refunded
+                          ? ` ($${Number(o.refundedAmount || 0).toFixed(2)})`
+                          : ""}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {filteredOrders.length === 0 ? (
-                  <div className="text-sm text-slate-400">
-                    No orders in this view.
-                  </div>
-                ) : (
-                  <div className="space-y-3 text-sm">
-                    {filteredOrders.map((o) => {
-                      const isPost = o.serviceType === "post";
-                      return (
-                        <div
-                          key={o.id}
-                          className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3"
-                        >
-                          {/* Header row */}
-                          <div className="flex justify-between items-start gap-3">
-                            <div>
-                              <div className="text-xs text-slate-400">
-                                {o.email || o.userId}
-                              </div>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="text-xs uppercase px-2 py-0.5 rounded-full bg-slate-800 text-slate-200">
-                                  {isPost ? "POST" : "COMMENTS"}
-                                </span>
-                                <span className="text-xs text-slate-400">
-                                  {formatDate(o.createdAt)}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="text-right text-xs">
-                              <div className="font-semibold text-slate-100">
-                                Qty: {o.quantity}
-                              </div>
-                              <div className="text-orange-300 font-semibold">
-                                ${o.cost?.toFixed ? o.cost.toFixed(2) : o.cost}
-                              </div>
-                              <div
-                                className={`mt-1 inline-flex px-2 py-1 rounded-full uppercase ${
-                                  o.status === "completed"
-                                    ? "bg-emerald-500/20 text-emerald-300"
-                                    : "bg-orange-500/20 text-orange-300"
-                                }`}
-                              >
-                                {o.status}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Content info */}
-                          {isPost ? (
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-2 text-xs">
-                                <span className="text-slate-400">Subreddit:</span>
-                                <span className="font-mono text-slate-100">
-                                  r/{o.subreddit}
-                                </span>
-                                <button
-                                  onClick={() =>
-                                    handleCopy(`r/${o.subreddit || ""}`)
-                                  }
-                                  className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700"
-                                >
-                                  Copy
-                                </button>
-                              </div>
-
-                              <div className="flex justify-between gap-2">
-                                <div className="flex-1">
-                                  <div className="text-xs text-slate-400">
-                                    Title
-                                  </div>
-                                  <div className="text-slate-100 text-sm break-words">
-                                    {o.postTitle}
-                                  </div>
-                                </div>
-                                <button
-                                  onClick={() =>
-                                    handleCopy(o.postTitle || "")
-                                  }
-                                  className="self-start text-[11px] px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700"
-                                >
-                                  Copy
-                                </button>
-                              </div>
-
-                              <div className="flex justify-between gap-2">
-                                <div className="flex-1">
-                                  <div className="text-xs text-slate-400">
-                                    Body
-                                  </div>
-                                  <div className="text-slate-100 text-xs whitespace-pre-wrap max-h-32 overflow-auto border border-slate-800 rounded-lg p-2 bg-slate-950">
-                                    {o.postBody}
-                                  </div>
-                                </div>
-                                <button
-                                  onClick={() =>
-                                    handleCopy(o.postBody || "")
-                                  }
-                                  className="self-start text-[11px] px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700"
-                                >
-                                  Copy
-                                </button>
-                              </div>
-
-                              {o.postFlair && (
-                                <div className="flex items-center gap-2 text-xs">
-                                  <span className="text-slate-400">
-                                    Flair:
-                                  </span>
-                                  <span className="text-slate-100">
-                                    {o.postFlair}
-                                  </span>
-                                  <button
-                                    onClick={() =>
-                                      handleCopy(o.postFlair || "")
-                                    }
-                                    className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700"
-                                  >
-                                    Copy
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-2 text-xs">
-                                <span className="text-slate-400">
-                                  Target thread:
-                                </span>
-                                {o.postLink && (
-                                  <a
-                                    href={o.postLink}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-orange-300 underline break-all text-xs"
-                                  >
-                                    {o.postLink}
-                                  </a>
-                                )}
-                                {o.postLink && (
-                                  <button
-                                    onClick={() =>
-                                      handleCopy(o.postLink || "")
-                                    }
-                                    className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700"
-                                  >
-                                    Copy URL
-                                  </button>
-                                )}
-                              </div>
-
-                              <div className="flex justify-between gap-2">
-                                <div className="flex-1">
-                                  <div className="text-xs text-slate-400">
-                                    Comment script (one per line)
-                                  </div>
-                                  <div className="text-slate-100 text-xs whitespace-pre-wrap max-h-32 overflow-auto border border-slate-800 rounded-lg p-2 bg-slate-950">
-                                    {o.commentText}
-                                  </div>
-                                </div>
-                                <button
-                                  onClick={() =>
-                                    handleCopy(o.commentText || "")
-                                  }
-                                  className="self-start text-[11px] px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700"
-                                >
-                                  Copy
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Delivery editor */}
-                          <div className="border-t border-slate-800 pt-3 space-y-2">
-                            <div className="flex justify-between items-center">
-                              <span className="text-xs text-slate-400">
-                                Delivery links / notes (visible to client)
-                              </span>
-                              <span className="text-[11px] text-slate-500">
-                                Paste final Reddit URLs here
-                              </span>
-                            </div>
-                            <textarea
-                              rows={3}
-                              className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs"
-                              value={
-                                deliveryDrafts[o.id] ??
-                                (o.delivery || "")
-                              }
-                              onChange={(e) =>
-                                setDeliveryDrafts((prev) => ({
-                                  ...prev,
-                                  [o.id]: e.target.value,
-                                }))
-                              }
-                            />
-                            <div className="flex justify-end gap-2 text-xs">
-                              <button
-                                onClick={() => handleSaveDelivery(o)}
-                                disabled={updatingOrderId === o.id}
-                                className="px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 disabled:opacity-60"
-                              >
-                                {updatingOrderId === o.id
-                                  ? "Saving..."
-                                  : "Save Notes"}
-                              </button>
-                              <button
-                                onClick={() => handleMarkCompleted(o)}
-                                disabled={updatingOrderId === o.id}
-                                className="px-3 py-1 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 text-slate-950 font-semibold disabled:opacity-60"
-                              >
-                                {updatingOrderId === o.id
-                                  ? "Updating..."
-                                  : "Mark Completed"}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                {/* Actions */}
+                {o.status === "pending" && (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => openCancel(o)}
+                      className="px-4 py-2 rounded-full text-sm font-semibold border border-slate-600 bg-slate-900 hover:border-rose-400 hover:text-rose-200 transition"
+                    >
+                      Cancel
+                    </button>
                   </div>
                 )}
+              </div>
+
+              {/* Details + Copy */}
+              <div className="mt-4 grid md:grid-cols-2 gap-4">
+                <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
+                  <div className="font-semibold text-sm">Order details</div>
+
+                  {o.serviceType === "post" ? (
+                    <>
+                      <FieldRow label="Subreddit" value={`r/${o.subreddit || ""}`} />
+                      <FieldRow label="Title" value={o.postTitle || ""} />
+                      <FieldRow label="Body" value={o.postBody || ""} />
+                      <FieldRow label="Flair" value={o.postFlair || ""} />
+                      <CopyButton
+                        label="Copy post content"
+                        text={[
+                          `Subreddit: r/${o.subreddit || ""}`,
+                          `Title: ${o.postTitle || ""}`,
+                          `Body:\n${o.postBody || ""}`,
+                          o.postFlair ? `Flair: ${o.postFlair}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join("\n\n")}
+                        copyText={copyText}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <FieldRow label="Post link" value={o.postLink || ""} />
+                      <FieldRow
+                        label="Comment lines"
+                        value={o.commentText || ""}
+                        multiline
+                      />
+                      <CopyButton
+                        label="Copy comment lines"
+                        text={o.commentText || ""}
+                        copyText={copyText}
+                      />
+                    </>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
+                  <div className="font-semibold text-sm">
+                    Delivery (paste delivered links)
+                  </div>
+
+                  <textarea
+                    rows={6}
+                    value={deliveryText[o.id] ?? (o.delivery || "")}
+                    onChange={(e) =>
+                      setDeliveryText((p) => ({ ...p, [o.id]: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400 text-sm"
+                    placeholder={
+                      "Paste the delivered post link and/or comment link(s).\nOne per line is fine."
+                    }
+                    disabled={o.status !== "pending"}
+                  />
+
+                  {o.status === "pending" ? (
+                    <button
+                      onClick={() => markCompleted(o)}
+                      disabled={!!savingComplete[o.id]}
+                      className="w-full py-2 rounded-full bg-gradient-to-r from-orange-400 via-orange-500 to-red-500 text-slate-900 font-semibold shadow hover:brightness-110 active:scale-95 transition disabled:opacity-70"
+                    >
+                      {savingComplete[o.id] ? "Saving..." : "Mark Completed"}
+                    </button>
+                  ) : (
+                    <div className="text-xs text-slate-400">
+                      {o.delivery
+                        ? "Buyer can see the delivered links."
+                        : "No delivery text saved."}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
+          ))}
+        </div>
+      </main>
 
-            {/* RIGHT: PAYMENTS PANEL */}
-            <div className="space-y-4">
-              <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-4 shadow-xl">
-                <h2 className="text-lg font-semibold mb-2">Payments</h2>
-                <p className="text-xs text-slate-400 mb-3">
-                  Confirm payments to add balance to wallets.
-                </p>
-
-                {payments.length === 0 ? (
-                  <div className="text-sm text-slate-400">
-                    No payments yet.
-                  </div>
-                ) : (
-                  <div className="space-y-3 text-xs">
-                    {payments.slice(0, 12).map((p) => (
-                      <div
-                        key={p.id}
-                        className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-1"
-                      >
-                        <div className="flex justify-between items-start gap-2">
-                          <div>
-                            <div className="text-slate-200">
-                              ${Number(p.amount || 0).toFixed(2)} ·{" "}
-                              {p.method}
-                            </div>
-                            <div className="text-slate-400 text-[11px]">
-                              {p.email || p.userId}
-                            </div>
-                            <div className="text-slate-500 text-[11px]">
-                              {formatDate(p.createdAt)}
-                            </div>
-                          </div>
-                          <div
-                            className={`px-2 py-1 rounded-full uppercase text-[10px] ${
-                              p.status === "confirmed"
-                                ? "bg-emerald-500/20 text-emerald-300"
-                                : p.status === "failed"
-                                ? "bg-rose-500/20 text-rose-300"
-                                : "bg-orange-500/20 text-orange-300"
-                            }`}
-                          >
-                            {p.status}
-                          </div>
-                        </div>
-
-                        <div className="pt-2 flex gap-2 justify-end">
-                          <button
-                            onClick={() => handleMarkPaymentFailed(p)}
-                            disabled={updatingPaymentId === p.id}
-                            className="px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 disabled:opacity-60"
-                          >
-                            {updatingPaymentId === p.id &&
-                            p.status !== "confirmed"
-                              ? "Updating..."
-                              : "Mark Failed"}
-                          </button>
-                          <button
-                            onClick={() => handleConfirmPayment(p)}
-                            disabled={
-                              updatingPaymentId === p.id ||
-                              p.status === "confirmed"
-                            }
-                            className="px-3 py-1 rounded-full bg-gradient-to-r from-orange-400 via-orange-500 to-red-500 text-slate-950 font-semibold disabled:opacity-60"
-                          >
-                            {updatingPaymentId === p.id &&
-                            p.status !== "confirmed"
-                              ? "Saving..."
-                              : p.status === "confirmed"
-                              ? "Confirmed"
-                              : "Confirm & Add Balance"}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+      {/* Cancel Modal */}
+      {cancelOpen && cancelOrder && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-950 p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="text-lg font-semibold">Cancel order</div>
+                <div className="text-sm text-slate-400">
+                  This will move the order to <span className="font-semibold">cancelled</span>.
+                </div>
               </div>
 
-              {/* SERVICE RULE REMINDER */}
-              <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-4 text-xs">
-                <h3 className="font-semibold text-slate-100 mb-1">
-                  Service rules reminder
-                </h3>
-                <p className="text-slate-300 mb-1">
-                  • Price: ${POST_PRICE} per post, ${COMMENT_PRICE} per comment.
-                </p>
-                <p className="text-slate-300 mb-1">
-                  • No refunds if moderators remove posts or comments.
-                </p>
-                <p className="text-slate-400">
-                  Clients are responsible for researching subreddit rules,
-                  what’s allowed, and whether links or promotions are accepted
-                  in that community.
-                </p>
+              <button
+                onClick={() => setCancelOpen(false)}
+                className="px-3 py-1 rounded-full border border-slate-700 bg-slate-900 text-slate-200 text-sm"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div className="text-sm text-slate-300">
+                Order:{" "}
+                <span className="font-semibold">
+                  {cancelOrder.serviceType === "post"
+                    ? `Post r/${cancelOrder.subreddit || ""}`
+                    : "Comments"}
+                </span>{" "}
+                · ${Number(cancelOrder.cost || 0).toFixed(2)}
+              </div>
+
+              <div>
+                <label className="text-sm font-medium">Cancel reason</label>
+                <textarea
+                  rows={3}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-rose-400 text-sm"
+                  placeholder="Example: Not deliverable / wrong subreddit / spam risk / user requested cancel"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-sm text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={cancelRefund}
+                  onChange={(e) => setCancelRefund(e.target.checked)}
+                />
+                Refund wallet automatically (+${Number(cancelOrder.cost || 0).toFixed(2)})
+              </label>
+
+              <div className="flex gap-2 mt-4">
+                <button
+                  onClick={doCancel}
+                  disabled={savingCancel}
+                  className="flex-1 py-2 rounded-full bg-rose-500 text-slate-950 font-semibold hover:brightness-110 active:scale-95 transition disabled:opacity-70"
+                >
+                  {savingCancel ? "Cancelling..." : "Confirm Cancel"}
+                </button>
+
+                <button
+                  onClick={() => setCancelOpen(false)}
+                  className="flex-1 py-2 rounded-full border border-slate-700 bg-slate-900 text-slate-200 font-semibold hover:border-slate-600 transition"
+                >
+                  Keep Order
+                </button>
+              </div>
+
+              <div className="text-[11px] text-slate-500 mt-2">
+                Tip: If you cancel without refund, the wallet stays deducted.
               </div>
             </div>
           </div>
         </div>
-      </main>
+      )}
+    </div>
+  );
+}
+
+function FieldRow({
+  label,
+  value,
+  multiline,
+}: {
+  label: string;
+  value: string;
+  multiline?: boolean;
+}) {
+  return (
+    <div>
+      <div className="text-[11px] text-slate-400">{label}</div>
+      <div
+        className={`text-sm text-slate-100 ${
+          multiline ? "whitespace-pre-wrap" : "truncate"
+        }`}
+      >
+        {value || <span className="text-slate-500">—</span>}
+      </div>
+    </div>
+  );
+}
+
+function CopyButton({
+  label,
+  text,
+  copyText,
+}: {
+  label: string;
+  text: string;
+  copyText: (t: string) => Promise<boolean>;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <div className="flex items-center justify-between gap-3 pt-2">
+      <div className="text-xs text-slate-400">{label}</div>
+      <button
+        type="button"
+        onClick={async () => {
+          const ok = await copyText(text || "");
+          setCopied(ok);
+          setTimeout(() => setCopied(false), 1200);
+        }}
+        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
+          copied
+            ? "border-emerald-500 bg-emerald-500/15 text-emerald-200"
+            : "border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-600"
+        }`}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
     </div>
   );
 }
