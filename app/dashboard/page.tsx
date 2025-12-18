@@ -684,15 +684,15 @@ export default function DashboardPage() {
                         </div>
                       </div>
 
-                      <div
-                        className={`px-3 py-1 rounded-full text-xs uppercase ${
-                          o.status === "completed"
-                            ? "bg-emerald-600/20 text-emerald-300"
-                            : "bg-orange-500/20 text-orange-300"
-                        }`}
-                      >
-                        {o.status}
-                      </div>
+                      <div className={`px-3 py-1 rounded-full text-xs uppercase ${
+  o.status === "completed"
+    ? "bg-emerald-600/20 text-emerald-300"
+    : o.status === "cancelled"
+    ? "bg-slate-700/40 text-slate-300"
+    : "bg-orange-500/20 text-orange-300"
+}`}>
+  {o.status}
+</div>
                     </div>
 
                     {o.delivery && (
@@ -736,6 +736,7 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 
 
 
