@@ -113,9 +113,10 @@ export default function DashboardPage() {
   }, [user]);
 
   // tabs
-  const [activeTab, setActiveTab] = useState<"order" | "wallet" | "orders">(
-    "order"
-  );
+  const [activeTab, setActiveTab] = useState<"order" | "wallet" | "orders" | "services">(
+  "order"
+);
+
 
   // order form
   const [serviceType, setServiceType] = useState<"post" | "comment">("post");
@@ -367,7 +368,8 @@ export default function DashboardPage() {
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900/95 p-5 shadow-xl">
             <div className="flex gap-3 mb-6">
-              {["order", "wallet", "orders"].map((tab) => (
+              {["order", "wallet", "orders", "services"].map((tab) => (
+
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab as any)}
@@ -378,10 +380,13 @@ export default function DashboardPage() {
                   }`}
                 >
                   {tab === "order"
-                    ? "New Order"
-                    : tab === "wallet"
-                    ? "Add Funds"
-                    : "Your Orders"}
+  ? "New Order"
+  : tab === "wallet"
+  ? "Add Funds"
+  : tab === "orders"
+  ? "Your Orders"
+  : "Services"}
+
                 </button>
               ))}
             </div>
@@ -565,6 +570,108 @@ export default function DashboardPage() {
                 </form>
               </div>
             )}
+            {/* SERVICES TAB */}
+{activeTab === "services" && (
+  <div className="space-y-4 text-sm">
+    <div>
+      <h3 className="text-lg font-semibold">Services</h3>
+      <p className="text-slate-400">
+        Choose a service, fund your wallet, then place your order in seconds.
+      </p>
+    </div>
+
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* POST SERVICE */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-950 p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-base font-semibold">Reddit Post Service</div>
+            <div className="text-slate-400 text-xs mt-1">
+              Best for visibility, credibility, and discovery.
+            </div>
+          </div>
+          <div className="px-3 py-1 rounded-full text-xs font-semibold bg-orange-500/20 text-orange-300 border border-orange-500/30">
+            ${POST_PRICE} / post
+          </div>
+        </div>
+
+        <ul className="mt-4 space-y-2 text-slate-200 text-sm">
+          <li className="flex gap-2">
+            <span className="text-orange-300">•</span>
+            <span>You provide: subreddit, title, body (flair optional).</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-orange-300">•</span>
+            <span>1 post per order.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-orange-300">•</span>
+            <span>
+              Good for: product awareness, lead capture, discussion-starting.
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      {/* COMMENT SERVICE */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-950 p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-base font-semibold">Reddit Comment Service</div>
+            <div className="text-slate-400 text-xs mt-1">
+              Best for seeding threads and supporting existing posts.
+            </div>
+          </div>
+          <div className="px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+            ${COMMENT_PRICE} / comment
+          </div>
+        </div>
+
+        <ul className="mt-4 space-y-2 text-slate-200 text-sm">
+          <li className="flex gap-2">
+            <span className="text-rose-300">•</span>
+            <span>You provide: target post link + comment lines.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-rose-300">•</span>
+            <span>1 line = 1 comment (quantity auto-calculated).</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-rose-300">•</span>
+            <span>
+              Good for: boosting activity, steering discussion, credibility.
+            </span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    {/* IMPORTANT NOTICE */}
+    <div className="rounded-2xl border border-rose-500/70 bg-rose-950 p-5">
+      <div className="flex items-center gap-2">
+        <span className="text-lg">⚠</span>
+        <div className="font-semibold uppercase tracking-wide text-rose-100">
+          Important: no refunds
+        </div>
+      </div>
+
+      <div className="text-rose-100 text-sm mt-3 space-y-2">
+        <p>
+          Posts or comments can be removed by moderators or Reddit filters based on
+          each community’s rules and enforcement.
+        </p>
+        <p>
+          It is your responsibility to check subreddit rules (links allowed, promo
+          allowed, age of thread, formatting, etc.).
+        </p>
+        <p className="font-semibold underline">
+          We don’t make refunds for removals or filtering.
+        </p>
+      </div>
+    </div>
+  </div>
+)}
+
 
             {/* WALLET TAB */}
             {activeTab === "wallet" && (
@@ -736,6 +843,7 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 
 
 
