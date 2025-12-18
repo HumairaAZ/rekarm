@@ -610,6 +610,12 @@ export default function DashboardPage() {
               Good for: product awareness, lead capture, discussion-starting.
             </span>
           </li>
+           <li className="flex gap-2">
+            <span className="text-orange-300">•</span>
+            <span>
+              Time : 0-12 hours
+            </span>
+          </li>
         </ul>
       </div>
 
@@ -640,6 +646,12 @@ export default function DashboardPage() {
             <span className="text-rose-300">•</span>
             <span>
               Good for: boosting activity, steering discussion, credibility.
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="text-orange-300">•</span>
+            <span>
+              Time : 0-6 hours
             </span>
           </li>
         </ul>
@@ -843,6 +855,7 @@ export default function DashboardPage() {
     </div>
   );
 }
+
 
 
 
