@@ -26,30 +26,16 @@ import {
 
 const POST_PRICE = 10; // $ per post
 const COMMENT_PRICE = 5; // $ per comment
-
-// adjust these vote prices as you like
-const POST_UPVOTE_PRICE = 0.25; // $ per post upvote
-const POST_DOWNVOTE_PRICE = 0.25; // $ per post downvote
-const COMMENT_UPVOTE_PRICE = 0.20; // $ per comment upvote
-const COMMENT_DOWNVOTE_PRICE = 0.20; // $ per comment downvote
+const POST_REMOVAL_PRICE = 800; // $ per Reddit post removal
 
 type FundMethod = "cryptomus" | "heleket";
 
-type ServiceType =
-  | "post"
-  | "comment"
-  | "post_upvotes"
-  | "post_downvotes"
-  | "comment_upvotes"
-  | "comment_downvotes";
+type ServiceType = "post" | "comment" | "post_removal";
 
 const serviceLabels: Record<ServiceType, string> = {
   post: "Post",
   comment: "Comments",
-  post_upvotes: "Post upvotes",
-  post_downvotes: "Post downvotes",
-  comment_upvotes: "Comment upvotes",
-  comment_downvotes: "Comment downvotes",
+  post_removal: "Reddit Post Removal",
 };
 
 export default function DashboardPage() {
@@ -153,9 +139,8 @@ export default function DashboardPage() {
   const [commentPostLink, setCommentPostLink] = useState("");
   const [commentText, setCommentText] = useState("");
 
-  // vote services
-  const [voteLink, setVoteLink] = useState("");
-  const [voteQuantity, setVoteQuantity] = useState<number>(50);
+    // Reddit post removal
+  const [postRemovalLink, setPostRemovalLink] = useState("");
 
   const [loadingOrder, setLoadingOrder] = useState(false);
   const [orderSuccessMsg, setOrderSuccessMsg] = useState("");
@@ -176,18 +161,10 @@ export default function DashboardPage() {
       .filter((l) => l.length > 0).length;
   };
 
-  const isVoteService =
-    serviceType === "post_upvotes" ||
-    serviceType === "post_downvotes" ||
-    serviceType === "comment_upvotes" ||
-    serviceType === "comment_downvotes";
-
-  const quantity =
-    serviceType === "post"
-      ? 1
-      : serviceType === "comment"
+    const quantity =
+    serviceType === "comment"
       ? getCommentQty()
-      : voteQuantity || 0;
+      : 1;
 
   const unitPrice = (() => {
     switch (serviceType) {
@@ -195,14 +172,8 @@ export default function DashboardPage() {
         return POST_PRICE;
       case "comment":
         return COMMENT_PRICE;
-      case "post_upvotes":
-        return POST_UPVOTE_PRICE;
-      case "post_downvotes":
-        return POST_DOWNVOTE_PRICE;
-      case "comment_upvotes":
-        return COMMENT_UPVOTE_PRICE;
-      case "comment_downvotes":
-        return COMMENT_DOWNVOTE_PRICE;
+      case "post_removal":
+        return POST_REMOVAL_PRICE;
       default:
         return 0;
     }
@@ -229,10 +200,9 @@ export default function DashboardPage() {
         alert("Fill the post link and comment lines.");
         return;
       }
-    } else {
-      // vote services
-      if (!voteLink.trim() || !voteQuantity || voteQuantity <= 0) {
-        alert("Fill the target link and quantity.");
+        } else if (serviceType === "post_removal") {
+      if (!postRemovalLink.trim()) {
+        alert("Enter the Reddit post link to remove.");
         return;
       }
     }
@@ -275,17 +245,8 @@ export default function DashboardPage() {
         } else if (serviceType === "comment") {
           base.postLink = commentPostLink.trim();
           base.commentText = commentText.trim();
-        } else {
-          base.voteLink = voteLink.trim();
-          base.voteQuantity = voteQuantity;
-          base.voteTargetType =
-            serviceType === "post_upvotes" || serviceType === "post_downvotes"
-              ? "post"
-              : "comment";
-          base.voteDirection =
-            serviceType === "post_upvotes" || serviceType === "comment_upvotes"
-              ? "up"
-              : "down";
+                } else if (serviceType === "post_removal") {
+          base.postLink = postRemovalLink.trim();
         }
 
         transaction.set(newRef, base);
@@ -297,8 +258,7 @@ export default function DashboardPage() {
       setPostFlair("");
       setCommentPostLink("");
       setCommentText("");
-      setVoteLink("");
-      setVoteQuantity(50);
+       setPostRemovalLink("");
 
       setOrderSuccessMsg("Order placed successfully.");
       setActiveTab("orders");
@@ -583,39 +543,25 @@ export default function DashboardPage() {
                     </>
                   )}
 
-                  {/* VOTES */}
-                  {isVoteService && (
-                    <>
-                      <div>
-                        <label className="text-sm font-medium">
-                          {serviceType === "post_upvotes" ||
-                          serviceType === "post_downvotes"
-                            ? "Reddit post link"
-                            : "Reddit comment link"}
-                        </label>
-                        <input
-                          className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400"
-                          placeholder="https://reddit.com/..."
-                          value={voteLink}
-                          onChange={(e) => setVoteLink(e.target.value)}
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-sm font-medium">
-                          Quantity (votes)
-                        </label>
-                        <input
-                          type="number"
-                          className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400"
-                          value={voteQuantity}
-                          onChange={(e) =>
-                            setVoteQuantity(Number(e.target.value))
-                          }
-                          min={1}
-                        />
-                      </div>
-                    </>
+                                    {/* REDDIT POST REMOVAL */}
+                  {serviceType === "post_removal" && (
+                    <div>
+                      <label className="text-sm font-medium">
+                        Reddit Post Link to Remove
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400"
+                        placeholder="https://www.reddit.com/r/.../comments/..."
+                        value={postRemovalLink}
+                        onChange={(e) => setPostRemovalLink(e.target.value)}
+                      />
+                      <p className="text-xs text-slate-400 mt-2">
+                        One Reddit post per order. $800 flat rate.
+                        Full refund if unsuccessful.
+                      </p>
+                    </div>
                   )}
 
                   <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
