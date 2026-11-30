@@ -21,7 +21,7 @@ type OrderDoc = {
   id: string;
   userId: string;
   email?: string | null;
-  serviceType: "post" | "comment";
+  serviceType: "post" | "comment" | "post_removal";
   quantity: number;
   cost: number;
   status: "pending" | "completed" | "cancelled";
@@ -33,7 +33,7 @@ type OrderDoc = {
   postLink?: string;
   commentText?: string;
 
-  delivery?: string; // admin writes links here
+  delivery?: string; // admin writes links or removal confirmation here
   completedAt?: any;
 
   cancelledAt?: any;
@@ -149,8 +149,10 @@ export default function AdminPage() {
 
   const openCancel = (o: OrderDoc) => {
     setCancelOrder(o);
-    setCancelReason("");
-    setCancelRefund(false);
+    setCancelReason(
+      o.serviceType === "post_removal" ? "Removal unsuccessful" : ""
+    );
+    setCancelRefund(o.serviceType === "post_removal");
     setCancelOpen(true);
   };
 
@@ -172,27 +174,39 @@ export default function AdminPage() {
           throw new Error("Only pending orders can be cancelled.");
         }
 
-        // Update order status
+        // Unsuccessful Reddit Post Removal orders are always fully refunded.
+        const shouldRefund =
+          oData.serviceType === "post_removal" || cancelRefund;
+        const refundAmount = Number(oData.cost || 0);
+
+        // Read the wallet before writing, as required by Firestore transactions.
+        let userRef: any = null;
+        let userSnap: any = null;
+
+        if (shouldRefund) {
+          if (!oData.userId) {
+            throw new Error("Customer account is missing; refund was not processed.");
+          }
+
+          userRef = doc(db, "users", oData.userId);
+          userSnap = await tx.get(userRef);
+
+          if (!userSnap.exists()) {
+            throw new Error("Customer wallet not found; refund was not processed.");
+          }
+        }
+
         tx.update(orderRef, {
           status: "cancelled",
           cancelledAt: serverTimestamp(),
           cancelReason: cancelReason.trim() || "Cancelled by admin",
-          refunded: cancelRefund,
-          refundedAmount: cancelRefund ? Number(oData.cost || 0) : 0,
+          refunded: shouldRefund,
+          refundedAmount: shouldRefund ? refundAmount : 0,
         });
 
-        // Optional refund to wallet
-        if (cancelRefund) {
-          const userId = oData.userId;
-          if (userId) {
-            const userRef = doc(db, "users", userId);
-            const uSnap = await tx.get(userRef);
-            if (uSnap.exists()) {
-              const cost = Number(oData.cost || 0);
-              const current = Number(uSnap.data()?.balance || 0);
-              tx.update(userRef, { balance: current + cost });
-            }
-          }
+        if (shouldRefund && userRef && userSnap?.exists()) {
+          const current = Number(userSnap.data()?.balance || 0);
+          tx.update(userRef, { balance: current + refundAmount });
         }
       });
 
@@ -209,7 +223,11 @@ export default function AdminPage() {
   const markCompleted = async (o: OrderDoc) => {
     const links = (deliveryText[o.id] || "").trim();
     if (!links) {
-      alert("Paste the delivered post/comment link(s) first.");
+      alert(
+        o.serviceType === "post_removal"
+          ? "Add confirmation or proof that the Reddit post was removed."
+          : "Paste the delivered post/comment link(s) first."
+      );
       return;
     }
 
@@ -312,6 +330,8 @@ export default function AdminPage() {
                     <div className="font-semibold text-base">
                       {o.serviceType === "post"
                         ? `Post: r/${o.subreddit || ""}`
+                        : o.serviceType === "post_removal"
+                        ? "Reddit Post Removal"
                         : "Comments"}
                     </div>
 
@@ -360,7 +380,9 @@ export default function AdminPage() {
                       onClick={() => openCancel(o)}
                       className="px-4 py-2 rounded-full text-sm font-semibold border border-slate-600 bg-slate-900 hover:border-rose-400 hover:text-rose-200 transition"
                     >
-                      Cancel
+                      {o.serviceType === "post_removal"
+                        ? "Mark Unsuccessful & Refund"
+                        : "Cancel"}
                     </button>
                   </div>
                 )}
@@ -390,6 +412,26 @@ export default function AdminPage() {
                         copyText={copyText}
                       />
                     </>
+                  ) : o.serviceType === "post_removal" ? (
+                    <>
+                      <FieldRow
+                        label="Reddit post to remove"
+                        value={o.postLink || ""}
+                      />
+                      {o.postLink && (
+                        <a
+                          href={o.postLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-orange-300 underline text-sm"
+                        >
+                          Open target Reddit post
+                        </a>
+                      )}
+                      <div className="text-xs text-emerald-200">
+                        $800 flat rate · Full refund if unsuccessful
+                      </div>
+                    </>
                   ) : (
                     <>
                       <FieldRow label="Post link" value={o.postLink || ""} />
@@ -409,7 +451,9 @@ export default function AdminPage() {
 
                 <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
                   <div className="font-semibold text-sm">
-                    Delivery (paste delivered links)
+                    {o.serviceType === "post_removal"
+                      ? "Removal confirmation / proof"
+                      : "Delivery (paste delivered links)"}
                   </div>
 
                   <textarea
@@ -420,7 +464,9 @@ export default function AdminPage() {
                     }
                     className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400 text-sm"
                     placeholder={
-                      "Paste the delivered post link and/or comment link(s).\nOne per line is fine."
+                      o.serviceType === "post_removal"
+                        ? "Add confirmation or proof that the Reddit post was removed."
+                        : "Paste the delivered post link and/or comment link(s).\nOne per line is fine."
                     }
                     disabled={o.status !== "pending"}
                   />
@@ -436,7 +482,9 @@ export default function AdminPage() {
                   ) : (
                     <div className="text-xs text-slate-400">
                       {o.delivery
-                        ? "Buyer can see the delivered links."
+                        ? o.serviceType === "post_removal"
+                          ? "Removal confirmation is saved and visible to the buyer."
+                          : "Buyer can see the delivered links."
                         : "No delivery text saved."}
                     </div>
                   )}
@@ -453,9 +501,14 @@ export default function AdminPage() {
           <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-950 p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <div className="text-lg font-semibold">Cancel order</div>
+                <div className="text-lg font-semibold">
+                  {cancelOrder.serviceType === "post_removal"
+                    ? "Mark Removal Unsuccessful"
+                    : "Cancel order"}
+                </div>
                 <div className="text-sm text-slate-400">
-                  This will move the order to <span className="font-semibold">cancelled</span>.
+                  This will move the order to{" "}
+                  <span className="font-semibold">cancelled</span>.
                 </div>
               </div>
 
@@ -473,6 +526,8 @@ export default function AdminPage() {
                 <span className="font-semibold">
                   {cancelOrder.serviceType === "post"
                     ? `Post r/${cancelOrder.subreddit || ""}`
+                    : cancelOrder.serviceType === "post_removal"
+                    ? "Reddit Post Removal"
                     : "Comments"}
                 </span>{" "}
                 · ${Number(cancelOrder.cost || 0).toFixed(2)}
@@ -489,14 +544,22 @@ export default function AdminPage() {
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-sm text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={cancelRefund}
-                  onChange={(e) => setCancelRefund(e.target.checked)}
-                />
-                Refund wallet automatically (+${Number(cancelOrder.cost || 0).toFixed(2)})
-              </label>
+              {cancelOrder.serviceType === "post_removal" ? (
+                <div className="rounded-lg border border-emerald-700 bg-emerald-950/50 p-3 text-sm text-emerald-200">
+                  The full ${Number(cancelOrder.cost || 0).toFixed(2)} will
+                  automatically be refunded to the customer’s wallet when this
+                  order is marked unsuccessful.
+                </div>
+              ) : (
+                <label className="flex items-center gap-2 text-sm text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={cancelRefund}
+                    onChange={(e) => setCancelRefund(e.target.checked)}
+                  />
+                  Refund wallet automatically (+${Number(cancelOrder.cost || 0).toFixed(2)})
+                </label>
+              )}
 
               <div className="flex gap-2 mt-4">
                 <button
@@ -504,7 +567,11 @@ export default function AdminPage() {
                   disabled={savingCancel}
                   className="flex-1 py-2 rounded-full bg-rose-500 text-slate-950 font-semibold hover:brightness-110 active:scale-95 transition disabled:opacity-70"
                 >
-                  {savingCancel ? "Cancelling..." : "Confirm Cancel"}
+                  {savingCancel
+                    ? "Cancelling..."
+                    : cancelOrder.serviceType === "post_removal"
+                    ? "Mark Unsuccessful & Refund"
+                    : "Confirm Cancel"}
                 </button>
 
                 <button
@@ -516,7 +583,9 @@ export default function AdminPage() {
               </div>
 
               <div className="text-[11px] text-slate-500 mt-2">
-                Tip: If you cancel without refund, the wallet stays deducted.
+                {cancelOrder.serviceType === "post_removal"
+                  ? "Marking this order unsuccessful automatically returns the full amount to the customer’s wallet."
+                  : "Tip: If you cancel without refund, the wallet stays deducted."}
               </div>
             </div>
           </div>
