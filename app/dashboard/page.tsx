@@ -1,160 +1,96 @@
-                              ? "bg-orange-500 text-slate-900 font-semibold shadow"
-                              : "text-slate-200"
-                          }`}
-                        >
-                          {serviceLabels[key]}
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
+"use client";
 
-                <form onSubmit={handlePlaceOrder} className="space-y-4">
-                  {/* POST */}
-                  {serviceType === "post" && (
-                    <>
-                      <div>
-                        <label className="text-sm font-medium">
-                          Subreddit (no r/)
-                        </label>
-                        <input
-                          className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400"
-                          placeholder="AskReddit"
-                          value={postSubreddit}
-                          onChange={(e) => setPostSubreddit(e.target.value)}
-                        />
-                      </div>
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Image from "next/image";
+import React from "react";
 
-                      <div>
-                        <label className="text-sm font-medium">
-                          Post Title
-                        </label>
-                        <input
-                          className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400"
-                          value={postTitle}
-                          onChange={(e) => setPostTitle(e.target.value)}
-                        />
-                      </div>
+import { auth, db } from "../../lib/firebase";
+import {
+  User,
+  onAuthStateChanged,
+  signOut,
+} from "firebase/auth";
+import {
+  collection,
+  serverTimestamp,
+  query,
+  where,
+  onSnapshot,
+  DocumentData,
+  doc,
+  getDoc,
+  setDoc,
+  runTransaction,
+} from "firebase/firestore";
 
-                      <div>
-                        <label className="text-sm font-medium">
-                          Post Body
-                        </label>
-                        <textarea
-                          rows={5}
-                          className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400"
-                          value={postBody}
-                          onChange={(e) => setPostBody(e.target.value)}
-                        ></textarea>
-                      </div>
+const POST_PRICE = 10; // $ per post
+const COMMENT_PRICE = 5; // $ per comment
+const POST_REMOVAL_PRICE = 800; // $ per Reddit post removal
 
-                      <div>
-                        <label className="text-sm font-medium">
-                          Flair (optional)
-                        </label>
-                        <input
-                          className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400"
-                          value={postFlair}
-                          onChange={(e) => setPostFlair(e.target.value)}
-                        />
-                      </div>
-                    </>
-                  )}
+type FundMethod = "cryptomus" | "heleket";
 
-                  {/* COMMENTS */}
-                  {serviceType === "comment" && (
-                    <>
-                      <div>
-                        <label className="text-sm font-medium">
-                          Reddit Post Link
-                        </label>
-                        <input
-                          className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-rose-400"
-                          placeholder="https://reddit.com/r/..."
-                          value={commentPostLink}
-                          onChange={(e) => setCommentPostLink(e.target.value)}
-                        />
-                      </div>
+type ServiceType = "post" | "comment" | "post_removal";
 
-                      <div>
-                        <label className="text-sm font-medium">
-                          Comment Lines (one per line)
-                        </label>
-                        <textarea
-                          rows={5}
-                          className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-rose-400"
-                          value={commentText}
-                          onChange={(e) => setCommentText(e.target.value)}
-                        ></textarea>
-                      </div>
-                    </>
-                  )}
+const serviceLabels: Record<ServiceType, string> = {
+  post: "Post",
+  comment: "Comments",
+  post_removal: "Reddit Post Removal",
+};
 
-                  {/* REDDIT POST REMOVAL */}
-                  {serviceType === "post_removal" && (
-                    <div>
-                      <label className="text-sm font-medium">
-                        Reddit Post Link to Remove
-                      </label>
-                      <input
-                        type="url"
-                        required
-                        className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-400"
-                        placeholder="https://www.reddit.com/r/.../comments/..."
-                        value={postRemovalLink}
-                        onChange={(e) => setPostRemovalLink(e.target.value)}
-                      />
-                      <p className="text-xs text-slate-400 mt-2">
-                        One Reddit post per order. $800 flat rate. Full refund
-                        if unsuccessful.
-                      </p>
-                    </div>
-                  )}
+export default function DashboardPage() {
+  const router = useRouter();
 
-                  <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
-                    <div className="flex justify-between items-center">
-                      <div className="text-sm">
-                        <div>
-                          Service:{" "}
-                          <span className="font-semibold">
-                            {serviceLabels[serviceType]}
-                          </span>
-                        </div>
-                        <div>
-                          Quantity:{" "}
-                          <span className="font-semibold">
-                            {quantity || 0}
-                          </span>
-                        </div>
-                        <div>
-                          Cost:{" "}
-                          <span className="font-semibold text-orange-300">
-                            ${cost.toFixed(2)}
-                          </span>
-                        </div>
-                      </div>
+  // auth
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
-                      <button
-                        type="submit"
-                        disabled={loadingOrder || insufficient}
-                        className={`px-6 py-2 rounded-full font-semibold transition ${
-                          insufficient
-                            ? "bg-slate-700 text-slate-400 cursor-not-allowed"
-                            : "bg-gradient-to-r from-orange-400 via-orange-500 to-red-500 text-slate-900 shadow hover:brightness-110 active:scale-95"
-                        }`}
-                      >
-                        {insufficient
-                          ? "Insufficient Funds"
-                          : loadingOrder
-                          ? "Placing..."
-                          : "Place Order"}
-                      </button>
-                    </div>
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        setUser(null);
+        setAuthLoading(false);
+        router.push("/");
+        return;
+      }
 
-                    {serviceType === "post_removal" ? (
-                      <div className="mt-1 px-3 py-3 rounded-lg bg-emerald-950 border border-emerald-500/70 text-[11px] text-emerald-100 font-medium space-y-1">
-                        <div className="uppercase tracking-wide font-semibold">
-                          Full Refund Guarantee
-                        </div>
-                        <p>
-                          Reddit Post Removal costs $800 per post. If we are
+      setUser(firebaseUser);
+      setAuthLoading(false);
+
+      const ref = doc(db, "users", firebaseUser.uid);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          email: firebaseUser.email,
+          balance: 0,
+          createdAt: serverTimestamp(),
+        });
+      }
+    });
+
+    return () => unsub();
+  }, [router]);
+
+  // user profile + live data
+  const [userDoc, setUserDoc] = useState<any | null>(null);
+  const [orders, setOrders] = useState<DocumentData[]>([]);
+  const [payments, setPayments] = useState<DocumentData[]>([]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const userRef = doc(db, "users", user.uid);
+
+    const unsubUser = onSnapshot(userRef, (snap) => {
+      if (snap.exists()) setUserDoc({ id: snap.id, ...snap.data() });
+    });
+
+    const qOrders = query(
+      collection(db, "orders"),
+      where("userId", "==", user.uid)
+    );
+    const unsubOrders = onSnapshot(qOrders, (snap) => {
+      const arr: any[] = [];
+      snap.forEach((d) => arr.push({ id: d.id, ...d.data() }));
+      arr.sort((a, b) => {
+        const ta = a.createdAt?.seconds || 0;
