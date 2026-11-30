@@ -12,7 +12,7 @@ import {
   signOut,
 } from "firebase/auth";
 import {
-  collection,
+  collection,F
   serverTimestamp,
   query,
   where,
@@ -26,7 +26,7 @@ import {
 
 const POST_PRICE = 10; // $ per post
 const COMMENT_PRICE = 5; // $ per comment
-const POST_REMOVAL_PRICE = 800; // $ per Reddit post removal
+const POST_REMOVAL_PRICE = 700; // $ per Reddit post removal
 
 type FundMethod = "cryptomus" | "heleket";
 
@@ -343,7 +343,7 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50 flex flex-col">
       {/* HEADER */}
-      <header className="border-b border-slate-800 bg-slate-950/95 backdrop-blur">
+      <header className="border-b border-slate-700 bg-slate-950/95 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Image
@@ -393,7 +393,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/95 p-5 shadow-xl">
+          <div className="rounded-2xl border border-slate-700 bg-slate-900/95 p-5 shadow-xl">
             <div className="flex gap-3 mb-6">
               {["order", "wallet", "orders", "services"].map((tab) => (
                 <button
@@ -437,7 +437,7 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2 bg-slate-800 p-1 rounded-2xl border border-slate-700">
+                  <div className="flex flex-wrap gap-2 bg-slate-700 p-1 rounded-2xl border border-slate-700">
                     {(Object.keys(serviceLabels) as ServiceType[]).map(
                       (key) => (
                         <button
@@ -553,7 +553,7 @@ export default function DashboardPage() {
                         onChange={(e) => setPostRemovalLink(e.target.value)}
                       />
                       <p className="text-xs text-slate-400 mt-2">
-                        One Reddit post per order. $800 flat rate. Full refund
+                        One Reddit post per order. $700 flat rate. Full refund
                         if unsuccessful.
                       </p>
                     </div>
@@ -605,8 +605,8 @@ export default function DashboardPage() {
                           Full Refund Guarantee
                         </div>
                         <p>
-                          Reddit Post Removal costs $800 per post. If we are
-                          unsuccessful, the full $800 will be refunded to your
+                          Reddit Post Removal costs $700 per post. If we are
+                          unsuccessful, the full $700 will be refunded to your
                           ReKarm wallet.
                         </p>
                       </div>
@@ -649,7 +649,7 @@ export default function DashboardPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* POST SERVICE */}
-                  <div className="rounded-2xl border border-slate-800 bg-slate-950 p-5">
+                  <div className="rounded-2xl border border-slate-700 bg-slate-950 p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="text-base font-semibold">
@@ -683,7 +683,7 @@ export default function DashboardPage() {
                   </div>
 
                   {/* COMMENT SERVICE */}
-                  <div className="rounded-2xl border border-slate-800 bg-slate-950 p-5">
+                  <div className="rounded-2xl border border-slate-700 bg-slate-950 p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="text-base font-semibold">
@@ -728,7 +728,7 @@ export default function DashboardPage() {
                         </div>
                       </div>
                       <div className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-200 border border-emerald-500/30">
-                        $800 flat rate
+                        $700 flat rate
                       </div>
                     </div>
 
@@ -761,8 +761,8 @@ export default function DashboardPage() {
                       the content.
                     </p>
                     <p className="font-semibold text-emerald-200">
-                      Reddit Post Removal costs $800 per post. If we are
-                      unsuccessful, the full $800 is refunded to your ReKarm
+                      Reddit Post Removal costs $700 per post. If we are
+                      unsuccessful, the full $700 is refunded to your ReKarm
                       wallet.
                     </p>
                   </div>
@@ -824,7 +824,7 @@ export default function DashboardPage() {
                       <a
                         href={lastPaymentUrl}
                         target="_blank"
-                        className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-600"
+                        className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-slate-700 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-600"
                       >
                         Open payment page
                       </a>
@@ -936,7 +936,7 @@ export default function DashboardPage() {
                   return (
                     <div
                       key={o.id}
-                      className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-1"
+                      className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-1"
                     >
                       <div className="flex justify-between items-start">
                         <div>
@@ -965,7 +965,7 @@ export default function DashboardPage() {
                       </div>
 
                       {o.delivery && (
-                        <div className="border-t border-slate-800 pt-2 mt-2 text-slate-300 whitespace-pre-wrap">
+                        <div className="border-t border-slate-700 pt-2 mt-2 text-slate-300 whitespace-pre-wrap">
                           {o.delivery}
                         </div>
                       )}
@@ -977,7 +977,7 @@ export default function DashboardPage() {
           </div>
 
           {/* CONTACT CARD */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/95 p-4 mt-6">
+          <div className="rounded-2xl border border-slate-700 bg-slate-900/95 p-4 mt-6">
             <h3 className="font-semibold text-base">Need help?</h3>
             <p className="text-slate-300 text-sm mt-1">
               Want us to write posts, craft comments, or handle Reddit
