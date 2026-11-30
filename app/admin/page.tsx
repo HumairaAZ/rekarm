@@ -262,7 +262,7 @@ export default function AdminPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50">
       {/* Header */}
-      <header className="border-b border-slate-800 bg-slate-950/95 backdrop-blur">
+      <header className="border-b border-slate-700 bg-slate-950/95 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-orange-400 via-red-500 to-rose-500 flex items-center justify-center font-bold text-slate-950 text-lg">
@@ -322,7 +322,7 @@ export default function AdminPage() {
           {filtered.map((o) => (
             <div
               key={o.id}
-              className="rounded-2xl border border-slate-800 bg-slate-900/95 p-5 shadow-xl"
+              className="rounded-2xl border border-slate-700 bg-slate-900/95 p-5 shadow-xl"
             >
               <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
                 <div className="space-y-1">
@@ -358,7 +358,7 @@ export default function AdminPage() {
                   </div>
 
                   {o.status === "cancelled" && (
-                    <div className="mt-2 text-[12px] text-slate-200 bg-slate-800/60 border border-slate-700 rounded-xl p-3">
+                    <div className="mt-2 text-[12px] text-slate-200 bg-slate-700/60 border border-slate-700 rounded-xl p-3">
                       <div className="font-semibold">Cancelled</div>
                       <div className="text-slate-300">
                         Reason: {o.cancelReason || "—"}
@@ -390,7 +390,7 @@ export default function AdminPage() {
 
               {/* Details + Copy */}
               <div className="mt-4 grid md:grid-cols-2 gap-4">
-                <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
+                <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
                   <div className="font-semibold text-sm">Order details</div>
 
                   {o.serviceType === "post" ? (
@@ -429,7 +429,7 @@ export default function AdminPage() {
                         </a>
                       )}
                       <div className="text-xs text-emerald-200">
-                        $800 flat rate · Full refund if unsuccessful
+                        $700 flat rate · Full refund if unsuccessful
                       </div>
                     </>
                   ) : (
@@ -449,7 +449,7 @@ export default function AdminPage() {
                   )}
                 </div>
 
-                <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
+                <div className="rounded-xl bg-slate-950 border border-slate-700 p-4 space-y-3">
                   <div className="font-semibold text-sm">
                     {o.serviceType === "post_removal"
                       ? "Removal confirmation / proof"
