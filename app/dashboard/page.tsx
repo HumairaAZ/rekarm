@@ -606,8 +606,7 @@ export default function DashboardPage() {
                         </div>
                         <p>
                           Reddit Post Removal costs $700 per post. If we are
-                          unsuccessful, the full $700 will be refunded to your
-                          ReKarm wallet.
+                          unsuccessful, the full $700 will be refunded to you.
                         </p>
                       </div>
                     ) : (
